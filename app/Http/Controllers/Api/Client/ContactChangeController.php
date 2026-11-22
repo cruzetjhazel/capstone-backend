@@ -26,7 +26,7 @@ class ContactChangeController extends Controller
     public function changeContactNumber(ChangeContactNumberRequest $request, ChangeContactNumberAction $action)
     {
         $user = $request->user();
-        abort_unless($user->isClient(), 403);
+        abort_unless($user->isClient() || $user->isPhotographer(), 403);
 
         $action->execute($user, $request->validated('current_password'), $request->validated('phone_number'));
 
@@ -37,7 +37,7 @@ class ContactChangeController extends Controller
     public function requestEmailChange(ChangeEmailRequest $request, RequestEmailChangeAction $action)
     {
         $user = $request->user();
-        abort_unless($user->isClient(), 403);
+        abort_unless($user->isClient() || $user->isPhotographer(), 403);
 
         $action->execute($user, $request->validated('current_password'), $request->validated('email'));
 
@@ -51,7 +51,7 @@ class ContactChangeController extends Controller
     public function resendEmailChange(Request $request)
     {
         $user = $request->user();
-        abort_unless($user->isClient(), 403);
+        abort_unless($user->isClient() || $user->isPhotographer(), 403);
 
         if (! $user->pending_email) {
             throw ValidationException::withMessages(['email' => ['There is no pending email change.']]);
@@ -74,7 +74,7 @@ class ContactChangeController extends Controller
     public function cancelEmailChange(Request $request)
     {
         $user = $request->user();
-        abort_unless($user->isClient(), 403);
+        abort_unless($user->isClient() || $user->isPhotographer(), 403);
 
         if ($user->pending_email) {
             $user->forceFill(['pending_email' => null, 'pending_email_requested_at' => null])->save();
@@ -156,7 +156,8 @@ class ContactChangeController extends Controller
             causer: $swap,
             subject: $swap,
             action: 'account.email_changed',
-            description: 'Verified and switched to a new email address ('.Mask::email($swap->email).')',
+            description: "Verified and switched email address from {$oldEmail} to {$swap->email}",
+            metadata: ['old' => $oldEmail, 'new' => $swap->email],
         );
 
         return redirect("{$frontend}/email-verified?status=success");
