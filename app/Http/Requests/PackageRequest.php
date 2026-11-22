@@ -16,13 +16,12 @@ class PackageRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:500'],
             'included_items' => ['sometimes', 'nullable', 'array', 'max:15'],
-            'included_items.*.name' => ['required', 'string', 'max:255'],
-            'included_items.*.detail' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'included_items.*.name' => ['required', 'string', 'max:120'],
+            'included_items.*.detail' => ['sometimes', 'nullable', 'string', 'max:200'],
             'price' => ['required', 'numeric', 'gt:0', 'max:9999999.99'],
-            // Optional different price when the booking is NOT at the studio.
-            'outdoor_price' => ['sometimes', 'nullable', 'numeric', 'gt:0', 'max:9999999.99'],
+
             // Nullable: a fixed package can now be "duration TBD" — e.g. a
             // multi-schedule package (prenup/prep/ceremony/reception) whose
             // individual schedule lengths aren't fixed in advance. See
