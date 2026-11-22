@@ -157,6 +157,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('profile/completeness', [ProfileController::class, 'completeness']);
         Route::post('change-password', [ProfileController::class, 'changePassword']);
         Route::post('deactivate', [ProfileController::class, 'deactivate']);
+        Route::post('change-contact-number', [ContactChangeController::class, 'changeContactNumber'])->middleware('throttle:5,1');
+        Route::post('change-email', [ContactChangeController::class, 'requestEmailChange'])->middleware('throttle:5,1');
+        Route::post('change-email/resend', [ContactChangeController::class, 'resendEmailChange'])->middleware('throttle:3,1');
+        Route::post('change-email/cancel', [ContactChangeController::class, 'cancelEmailChange']);
 
         Route::get('portfolio', [PortfolioController::class, 'index']);
         Route::post('portfolio', [PortfolioController::class, 'store']);
