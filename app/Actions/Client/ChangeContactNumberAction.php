@@ -44,6 +44,7 @@ class ChangeContactNumberAction
         }
 
         try {
+            $oldPhone = $user->phone_number;
             $user->forceFill(['phone_number' => $phone])->save();
         } catch (UniqueConstraintViolationException) {
             throw $taken(); // lost a race with another request
@@ -53,7 +54,8 @@ class ChangeContactNumberAction
             causer: $user,
             subject: $user,
             action: 'account.contact_number_changed',
-            description: 'Changed their contact number to '.Mask::phone($phone).' (not independently verified)',
+            description: "Changed their contact number from {$oldPhone} to {$phone} (not independently verified)",
+            metadata: ['old' => $oldPhone, 'new' => $phone],
         );
 
         return $user;
