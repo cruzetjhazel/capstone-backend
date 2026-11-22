@@ -15,9 +15,9 @@ class ArchivePackageAction
 
     public function execute(Package $package): Package
     {
-        if ($package->status === PackageStatus::Archived) {
+        if ($package->status !== PackageStatus::Draft) {
             throw ValidationException::withMessages([
-                'status' => ['This package is already archived.'],
+                'status' => ['Only draft packages can be archived. Revert a published package to draft first.'],
             ]);
         }
 

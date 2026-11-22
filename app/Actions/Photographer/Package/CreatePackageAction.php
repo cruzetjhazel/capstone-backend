@@ -23,7 +23,7 @@ class CreatePackageAction
 'price' => $data['price'],
             'outdoor_price' => $data['outdoor_price'] ?? null,
             'duration_minutes' => $data['duration_minutes'] ?? null,
-            'buffer_minutes' => $data['buffer_minutes'] ?? 0,
+            'buffer_minutes' => ($data['schedule_mode'] ?? 'timed') === 'open' ? 0 : ($data['buffer_minutes'] ?? 0),
             'schedule_mode' => $data['schedule_mode'] ?? 'timed',
             'allows_multiple_sessions' => (bool) ($data['allows_multiple_sessions'] ?? false),
             'max_sessions' => ($data['allows_multiple_sessions'] ?? false) ? ($data['max_sessions'] ?? null) : null,

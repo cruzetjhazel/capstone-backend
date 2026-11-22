@@ -17,7 +17,7 @@ class UpdatePackageAction
     {
         if (! $package->isEditable()) {
             throw ValidationException::withMessages([
-                'status' => ['Archived packages cannot be edited. Restore it first.'],
+                'status' => ['Only draft packages can be edited. Revert a published package to draft, or restore an archived one, first.'],
             ]);
         }
 
@@ -29,6 +29,10 @@ class UpdatePackageAction
             'name', 'description', 'included_items', 'price', 'outdoor_price', 'duration_minutes', 'buffer_minutes',
             'schedule_mode', 'allows_multiple_sessions', 'max_sessions',
         ])->toArray());
+
+        if ($package->schedule_mode?->value === 'open') {
+            $package->buffer_minutes = 0;
+        }
 
         if (($package->schedule_mode ?? PackageScheduleMode::Timed) === PackageScheduleMode::Timed
             && $package->duration_minutes === null) {

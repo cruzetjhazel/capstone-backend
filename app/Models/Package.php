@@ -39,6 +39,6 @@ class Package extends Model
 
     public function isEditable(): bool
     {
-        return $this->status !== PackageStatus::Archived;
+        return $this->status === PackageStatus::Draft;
     }
 }
