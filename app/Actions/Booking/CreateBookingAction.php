@@ -59,6 +59,13 @@ class CreateBookingAction
         [$addOnsSnapshot, $addOnsTotal] = $this->resolveAddOns($photographer, $data['add_on_ids'] ?? []);
         $subtotal += $addOnsTotal;
 
+        // Transportation and meals for an on-location booking: one fee per zone, set by the photographer.
+        $travelZone = \App\Support\TravelZone::resolve($data['location_type'] ?? null, $data['province_id'] ?? null, $data['city_municipality_id'] ?? null);
+        $travelFee = $travelZone
+            ? (float) \App\Models\PhotographerTravelFee::where('user_id', $photographer->id)->where('zone', $travelZone)->value('amount')
+            : 0.0;
+        $subtotal += $travelFee;
+
         $platformFee = (float) config('platform.fee', 30.00);
         $totalPrice = $subtotal + $platformFee;
 
@@ -209,7 +216,7 @@ class CreateBookingAction
         $booking = DB::transaction(function () use (
             $client, $photographer, $packageId, $isCustom, $packageSnapshot,
             $customSnapshot, $customHours, $addOnsSnapshot, $data, $subtotal,
-            $platformFee, $totalPrice, $endTime, $primaryDuration, $additionalSchedules, $budgetAmount
+            $platformFee, $totalPrice, $endTime, $primaryDuration, $additionalSchedules, $budgetAmount, $travelZone, $travelFee
         ) {
             $photographer = User::where('id', $photographer->id)->lockForUpdate()->firstOrFail();
 
@@ -264,6 +271,8 @@ class CreateBookingAction
                 'guest_count' => $data['guest_count'] ?? null,
                 'special_requests' => $data['special_requests'] ?? null,
                 'subtotal' => $subtotal,
+                'travel_zone' => $travelZone,
+                'travel_fee' => $travelFee,
                 'platform_fee' => $platformFee,
                 'total_price' => $totalPrice,
                 'status' => BookingStatus::Pending,
@@ -328,8 +337,9 @@ class CreateBookingAction
         $snapshot = [
             'name' => $package->name,
             'description' => $package->description,
+            'included_items' => $package->included_items,
             'price' => (string) $this->fixedPackagePrice($package, $data),
-            'rate_type' => ($this->isOnLocation($data) && $package->outdoor_price !== null) ? 'outdoor' : 'studio',
+            'rate_type' => 'standard',
             // Package information / pricing length. For an open-ended package
             // this is NOT used to reserve time.
             'duration_minutes' => $package->duration_minutes,
@@ -356,9 +366,7 @@ class CreateBookingAction
     /** Fixed-package price for this booking's location (outdoor price if set, else the normal price). */
     protected function fixedPackagePrice(\App\Models\Package $package, array $data): float
     {
-        return ($this->isOnLocation($data) && $package->outdoor_price !== null)
-            ? (float) $package->outdoor_price
-            : (float) $package->price;
+        return (float) $package->price;
     }
 
     protected function resolveCustomPackage(User $photographer, array $data): array
@@ -516,9 +524,7 @@ class CreateBookingAction
                 $sessionHours[] = $h;
             }
 
-            $rate = ($this->isOnLocation($data) && $config->outdoor_hourly_rate !== null)
-                ? (float) $config->outdoor_hourly_rate
-                : (float) $config->hourly_rate;
+            $rate = (float) $config->hourly_rate;
             $baseFee = (float) ($config->base_fee ?? 0);
             $sessionCharges = [];
 
@@ -546,7 +552,7 @@ class CreateBookingAction
 
             $snapshot = [
                 'hourly_rate' => (string) $rate,
-                'rate_type' => ($this->isOnLocation($data) && $config->outdoor_hourly_rate !== null) ? 'outdoor' : 'studio',
+                'rate_type' => 'standard',
                 'base_fee' => $baseHours !== null ? (string) ($config->base_fee ?? 0) : null,
                 'base_hours' => $baseHours,
                 'hours' => $hours,

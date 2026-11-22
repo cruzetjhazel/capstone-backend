@@ -57,6 +57,8 @@ class BookingResource extends JsonResource
             'special_requests' => $this->special_requests,
             'coverage_area_notice' => $this->location_type !== BookingLocationType::Studio,
             'subtotal' => $this->subtotal,
+            'travel_zone' => $this->travel_zone,
+            'travel_fee' => $this->travel_fee,
             'platform_fee' => $this->platform_fee,
             'total_price' => $this->total_price,
             'status' => $this->status->value,

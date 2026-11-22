@@ -32,7 +32,7 @@ class Booking extends Model
         'event_type', 'custom_event_type', 'event_date', 'start_time', 'end_time', 'duration_minutes',
         'location_type', 'province_id', 'city_municipality_id', 'barangay_id',
         'event_address', 'guest_count', 'special_requests',
-        'subtotal', 'total_price', 'status', 'hold_expires_at',
+        'subtotal', 'travel_zone', 'travel_fee', 'total_price', 'status', 'hold_expires_at',
         'rejection_reason', 'cancellation_reason', 'cancellation_requested_at',
         'cancellation_decision', 'cancellation_decided_at', 'superseded_by_booking_id',
         'non_completion_reason', 'non_completion_reported_at',
@@ -64,6 +64,7 @@ class Booking extends Model
             'guest_count' => 'integer',
             'subtotal' => 'decimal:2',
             'total_price' => 'decimal:2',
+            'travel_fee' => 'decimal:2',
             'status' => BookingStatus::class,
             'location_type' => BookingLocationType::class,
             'cancellation_decision' => CancellationDecision::class,
@@ -434,15 +435,21 @@ class Booking extends Model
      *
      * @return \Illuminate\Support\Collection<int, array{start: \Carbon\Carbon, end: \Carbon\Carbon}>
      */
-    public function occupiedWindows(): \Illuminate\Support\Collection
+    public function occupiedWindows(bool $withBuffer = true, bool $includeUnknownEnd = false): \Illuminate\Support\Collection
     {
-        $buffer = $this->bufferMinutes();
+        $buffer = $withBuffer ? $this->bufferMinutes() : 0;
 
         return $this->allSchedules()
-            ->filter(fn ($s) => $s->end_time !== null)
+            ->filter(fn ($s) => $includeUnknownEnd || $s->end_time !== null)
             ->map(function ($s) use ($buffer) {
                 $date = \Carbon\Carbon::parse($s->event_date)->toDateString();
                 $start = \Carbon\Carbon::parse($date.' '.$s->start_time);
+
+                // Duration not confirmed yet (only when asked for): it occupies its start time.
+                if ($s->end_time === null) {
+                    return ['start' => $start, 'end' => $start->copy()->addMinute()];
+                }
+
                 $end = \Carbon\Carbon::parse($date.' '.$s->end_time);
 
                 // A session that runs past midnight (e.g. 23:00 - 01:00) ends the next day.
@@ -453,6 +460,39 @@ class Booking extends Model
                 return ['start' => $start, 'end' => $end->addMinutes($buffer)];
             })
             ->values();
+    }
+
+    /**
+     * True when any session of this booking falls inside a time the photographer blocked
+     * (full-day or part-day). Uses the sessions themselves, without the buffer.
+     */
+    public function conflictsWithBlockedTime(): bool
+    {
+        $windows = $this->occupiedWindows(false, true);
+
+        if ($windows->isEmpty()) {
+            return false;
+        }
+
+        $dates = $windows
+            ->flatMap(fn ($w) => [$w['start']->toDateString(), $w['end']->toDateString()])
+            ->unique()
+            ->values()
+            ->all();
+
+        return BlockedDate::query()
+            ->where('user_id', $this->photographer_id)
+            ->whereIn('date', $dates)
+            ->get()
+            ->contains(function (BlockedDate $block) use ($windows) {
+                $day = $block->date->format('Y-m-d');
+                $from = \Carbon\Carbon::parse($day.' '.($block->start_time ?? '00:00:00'));
+                $to = $block->isFullDay()
+                    ? \Carbon\Carbon::parse($day)->addDay()
+                    : \Carbon\Carbon::parse($day.' '.$block->end_time);
+
+                return $windows->contains(fn ($w) => $w['start']->lt($to) && $w['end']->gt($from));
+            });
     }
 
     /**

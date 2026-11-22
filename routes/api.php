@@ -175,6 +175,7 @@ Route::middleware('auth:sanctum')->group(function () {
 Route::get('photographers/{user}/packages', [PublicPhotographerPackageController::class, 'index']);
 Route::get('photographers/{user}/add-ons', [PublicPhotographerAddOnController::class, 'index']);
 Route::get('photographers/{user}/custom-package', [PublicPhotographerCustomPackageController::class, 'show']);
+Route::get('photographers/{user}/travel-fee', [\App\Http\Controllers\Api\PublicPhotographerTravelFeeController::class, 'show']);
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('photographer')->middleware('account.type:photographer')->group(function () {
@@ -203,6 +204,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('custom-package/components/{component}', [CustomPackageController::class, 'updateComponent']);
         Route::post('custom-package/components/{component}/archive', [CustomPackageController::class, 'archiveComponent']);
         Route::post('custom-package/components/{component}/restore', [CustomPackageController::class, 'restoreComponent']);
+
+        Route::get('travel-fees', [\App\Http\Controllers\Api\Photographer\TravelFeeController::class, 'index']);
+        Route::put('travel-fees', [\App\Http\Controllers\Api\Photographer\TravelFeeController::class, 'update']);
     });
 });
 Route::get('photographers/{user}/availability/calendar', [PublicPhotographerAvailabilityController::class, 'calendar']);
