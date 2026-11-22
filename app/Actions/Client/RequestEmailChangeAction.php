@@ -87,7 +87,8 @@ class RequestEmailChangeAction
             causer: $user,
             subject: $user,
             action: 'account.email_change_requested',
-            description: 'Requested an email change to '.Mask::email($newEmail),
+            description: "Requested an email change from {$user->email} to {$newEmail}",
+            metadata: ['old' => $user->email, 'new' => $newEmail],
         );
 
         return $user;
