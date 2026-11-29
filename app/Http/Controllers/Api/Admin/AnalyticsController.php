@@ -25,7 +25,7 @@ class AnalyticsController extends Controller
     private const OPEN_REPORT_STATUSES = ['submitted', 'under_review'];
 
     /** Report statuses that count as finished. */
-    private const DONE_REPORT_STATUSES = ['resolved', 'closed'];
+    private const DONE_REPORT_STATUSES = ['upheld', 'dismissed', 'closed'];
 
     /**
      * GET /admin/analytics?year=2026

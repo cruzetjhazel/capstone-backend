@@ -20,8 +20,7 @@ class DecideBookingCancellationAction
         protected SlotConflictService $slotConflictService,
     ) {
     }
-
-    public function execute(Booking $booking, CancellationDecision $decision): Booking
+public function execute(Booking $booking, CancellationDecision $decision, ?string $reason = null): Booking
     {
         $heldSlot = false;
 
@@ -39,10 +38,11 @@ class DecideBookingCancellationAction
 
             $locked->cancellation_decision = $decision;
             $locked->cancellation_decided_at = now();
+            $locked->cancellation_decline_reason = $decision === CancellationDecision::Rejected ? $reason : null;
 
             if ($decision === CancellationDecision::Approved) {
-                // Did this booking actually hold a paid slot? Only then is a slot being released.
-                $heldSlot = $locked->status === BookingStatus::Confirmed && $locked->isPaymentSettled();
+                // A Confirmed booking (paid or not) holds its time, so approving releases it.
+                $heldSlot = $locked->status === BookingStatus::Confirmed;
 
                 $locked->status = BookingStatus::Cancelled;
                 $locked->cancelled_by = 'client';
@@ -81,6 +81,7 @@ class DecideBookingCancellationAction
             description: $decision === CancellationDecision::Approved
                 ? "Approved cancellation for booking #{$fresh->id}"
                 : "Declined cancellation request for booking #{$fresh->id}",
+            metadata: array_filter(['reason' => $reason]),
         );
 
         return $fresh;

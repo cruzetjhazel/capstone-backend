@@ -8,23 +8,21 @@ use App\Models\Booking;
 use App\Models\BookingSlotOffer;
 use App\Models\User;
 use App\Notifications\Booking\SlotOfferAcceptedNotification;
-use App\Services\Photographer\Booking\SlotConflictService;
+use App\Services\Photographer\Booking\BookingDeadlineService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The offered client explicitly accepts the released schedule. Only after this can they pay.
- *
- * Under the photographer-row then booking-row lock it re-checks that the offer is still live,
- * that its deadline has not passed (accepting does NOT extend it) and that no other booking has
- * been PAID for the slot in the meantime. If one has, the booking goes back to the waitlist
- * (the offer is withdrawn) and the client gets a 422 explaining why.
+ * The offered waitlisted client accepts the released schedule. The booking becomes Pending and the
+ * photographer accepts or declines it like a new request. Under the photographer-row then
+ * booking-row lock it re-checks that the offer is live, not past its deadline, and that nobody
+ * else took (or blocked) the time meanwhile.
  */
 class AcceptSlotOfferAction
 {
     public function __construct(
         protected LogActivityAction $activityLogger,
-        protected SlotConflictService $slotConflictService,
+        protected BookingDeadlineService $deadlines,
     ) {
     }
 
@@ -38,7 +36,7 @@ class AcceptSlotOfferAction
 
             if (! $locked->isAwaitingOfferAcceptance()) {
                 throw ValidationException::withMessages([
-                    'booking' => ['There is no schedule offer waiting for your acceptance on this booking.'],
+                    'booking' => ['There is no schedule offer waiting for your answer on this booking.'],
                 ]);
             }
 
@@ -48,23 +46,26 @@ class AcceptSlotOfferAction
                 ]);
             }
 
-            $holder = $this->slotConflictService->findPaidConflict($locked);
-
-            if ($holder !== null) {
+            if ($locked->slotRivals([BookingStatus::Pending, BookingStatus::Confirmed])->isNotEmpty()
+                || $locked->conflictsWithBlockedTime()) {
+                BookingSlotOffer::closeOpenFor($locked, BookingSlotOffer::WITHDRAWN);
                 $locked->update([
-                    'status' => BookingStatus::Waitlisted,
-                    'superseded_by_booking_id' => $holder->id,
                     'hold_expires_at' => null,
                     'slot_offered_at' => null,
                     'slot_offer_accepted_at' => null,
                 ]);
-                BookingSlotOffer::closeOpenFor($locked, BookingSlotOffer::WITHDRAWN);
                 $lostSlot = true;
 
                 return $locked->fresh();
             }
 
-            $locked->update(['slot_offer_accepted_at' => now()]);
+            $locked->update([
+                'status' => BookingStatus::Pending,
+                'hold_expires_at' => $this->deadlines->decisionDeadlineFor($locked),
+                'slot_offered_at' => null,
+                'slot_offer_accepted_at' => now(),
+                'superseded_by_booking_id' => null,
+            ]);
             BookingSlotOffer::markAccepted($locked);
 
             return $locked->fresh();
@@ -75,12 +76,11 @@ class AcceptSlotOfferAction
                 causer: $fresh->client,
                 subject: $fresh,
                 action: 'booking.offer_accept_failed',
-                description: "Booking #{$fresh->id} could not accept the offered schedule: another booking was paid for it first. Returned to the waitlist.",
+                description: "Booking #{$fresh->id} could not accept the offered schedule: the time was taken or blocked first. It stays on the waitlist.",
             );
 
-            // The transaction already committed the move back to the waitlist.
             throw ValidationException::withMessages([
-                'booking' => ['Sorry, another booking was paid for this schedule before you accepted. Your booking is back on the waitlist.'],
+                'booking' => ['Sorry, this schedule is no longer available. Your booking stays on the waitlist.'],
             ]);
         }
 
@@ -90,7 +90,7 @@ class AcceptSlotOfferAction
             causer: $fresh->client,
             subject: $fresh,
             action: 'booking.offer_accepted',
-            description: "Client accepted the offered schedule for booking #{$fresh->id}.",
+            description: "Client accepted the offered schedule for booking #{$fresh->id}; it is now Pending.",
         );
 
         return $fresh;

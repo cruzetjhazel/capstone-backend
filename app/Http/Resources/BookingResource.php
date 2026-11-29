@@ -72,6 +72,7 @@ class BookingResource extends JsonResource
             'cancellation_requested_at' => $this->cancellation_requested_at,
             'cancellation_decision' => $this->cancellation_decision?->value,
             'cancellation_decided_at' => $this->cancellation_decided_at,
+            'cancellation_decline_reason' => $this->cancellation_decline_reason,
             'non_completion_reason' => $this->non_completion_reason,
             'non_completion_reported_at' => $this->non_completion_reported_at,
             'non_completion_reported_by' => $this->non_completion_reported_by,
@@ -79,6 +80,10 @@ class BookingResource extends JsonResource
             'non_completion_dispute_deadline_at' => $this->non_completion_dispute_deadline_at,
             'non_completion_dispute_reason' => $this->non_completion_dispute_reason,
             'non_completion_admin_notes' => $this->non_completion_admin_notes,
+            'non_completion_statement' => $this->non_completion_statement,
+            'non_completion_evidence' => $this->non_completion_evidence ?? [],
+            'non_completion_dispute_evidence' => $this->non_completion_dispute_evidence ?? [],
+            'non_completion_resolved_at' => $this->non_completion_resolved_at,
             'is_reviewable' => $this->isReviewable(),
             // Same rules the backend actions enforce (see Booking::clientActions()).
             'allowed_actions' => $this->clientActions(),
@@ -137,9 +142,7 @@ class BookingResource extends JsonResource
     && ! $this->isAwaitingOfferAcceptance(),
                     'can_record_onsite_payment' => $this->isEligibleForOnsitePayment(),
     'can_accept_slot_offer' => $this->isAwaitingOfferAcceptance(),
-    'can_decline_slot_offer' => $this->status?->value === 'confirmed'
-        && $this->slot_offered_at !== null
-        && $this->payment_status?->value === 'pending',
+    'can_decline_slot_offer' => $this->isAwaitingOfferAcceptance(),
             ],
             // Plain-language explanation for waitlisted / schedule-offered bookings (null otherwise).
             'status_notice' => $this->statusNotice(),

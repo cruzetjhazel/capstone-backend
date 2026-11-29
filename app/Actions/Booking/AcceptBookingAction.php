@@ -48,6 +48,13 @@ class AcceptBookingAction
    // an unanswered budget request is superseded by it.
    \App\Models\BookingBudgetRequest::guardNormalAccept($locked);
 
+   // A time the photographer blocked cannot be accepted (a block over a Pending request is allowed).
+   if ($locked->conflictsWithBlockedTime()) {
+       throw ValidationException::withMessages([
+           'status' => ['This time is blocked on your calendar. Remove the block or decline the request.'],
+       ]);
+   }
+
    // Accepting does NOT guarantee the schedule. If another booking already holds a
             // PAID slot that overlaps this one, the request is accepted onto the waitlist
             // instead of being sent to payment.

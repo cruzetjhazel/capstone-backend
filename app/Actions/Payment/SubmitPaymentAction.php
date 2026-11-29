@@ -86,11 +86,7 @@ class SubmitPaymentAction
             }
 
             // The payment window is enforced here too, not only by the background expiry job.
-              if ($locked->isAwaitingOfferAcceptance()) {
-        throw ValidationException::withMessages([
-            'booking' => ['Please accept the offered schedule first. Payment opens once you accept it.'],
-        ]);
-    }
+
 
     if ($locked->hold_expires_at !== null && $locked->hold_expires_at->isPast()) {
                 throw ValidationException::withMessages([

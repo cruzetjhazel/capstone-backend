@@ -12,13 +12,13 @@ use Illuminate\Validation\ValidationException;
 
 class ReportBookingNonCompletionAction
 {
-    public const DISPUTE_WINDOW_HOURS = 16;
+    public const DISPUTE_WINDOW_HOURS = 48;
 
     public function __construct(protected LogActivityAction $activityLogger)
     {
     }
 
-    public function execute(Booking $booking, User $reporter, BookingNonCompletionReason $reason, ?string $notes): Booking
+    public function execute(Booking $booking, User $reporter, BookingNonCompletionReason $reason, ?string $notes, array $evidence = []): Booking
     {
         if ($booking->is_manual) {
             throw ValidationException::withMessages([
@@ -39,7 +39,7 @@ class ReportBookingNonCompletionAction
         }
         if ($booking->non_completion_review_status === 'overturned') {
             throw ValidationException::withMessages([
-                'status' => ['A previous report on this booking was reviewed and overturned by an admin.'],
+                'status' => ['A previous report on this booking was reviewed and dismissed by an admin.'],
             ]);
         }
 
@@ -89,7 +89,7 @@ class ReportBookingNonCompletionAction
         }
 
         // NOT cancelled here. The booking stays Confirmed and goes to the admin for review.
-        // The other party has 16 hours to dispute.
+        // The other party has 48 hours to dispute.
         $booking->non_completion_reason = $reason;
         $booking->non_completion_reported_at = now();
         $booking->non_completion_reported_by = $reporter->id;
@@ -98,9 +98,9 @@ class ReportBookingNonCompletionAction
         $booking->non_completion_disputed_at = null;
         $booking->non_completion_dispute_reason = null;
         $booking->non_completion_resolved_at = null;
-        if ($notes) {
-            $booking->cancellation_reason = $notes; // reporter's statement; cleared if admin dismisses
-        }
+        // The statement and evidence are kept for good (they are never cleared after a decision).
+        $booking->non_completion_statement = $notes;
+        $booking->non_completion_evidence = $this->storeEvidence($evidence);
         $booking->save();
 
         $fresh = $booking->fresh();
@@ -119,5 +119,19 @@ class ReportBookingNonCompletionAction
         );
 
         return $fresh;
+    }
+        /** @param \Illuminate\Http\UploadedFile[] $files */
+    private function storeEvidence(array $files): array
+    {
+        return array_map(function (\Illuminate\Http\UploadedFile $file) {
+            $path = $file->store('no-show-evidence', 'public');
+
+            return [
+                'path' => $path,
+                'url' => \Illuminate\Support\Facades\Storage::disk('public')->url($path),
+                'original_name' => $file->getClientOriginalName(),
+                'mime_type' => $file->getClientMimeType(),
+            ];
+        }, $files);
     }
 }

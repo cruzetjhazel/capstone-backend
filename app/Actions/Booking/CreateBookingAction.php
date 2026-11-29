@@ -66,7 +66,7 @@ class CreateBookingAction
             : 0.0;
         $subtotal += $travelFee;
 
-        $platformFee = (float) config('platform.fee', 30.00);
+        $platformFee = 0.0; // no platform fee yet
         $totalPrice = $subtotal + $platformFee;
 
         // Optional budget offer sent with the request (budget_amount / budget_note in
@@ -306,11 +306,41 @@ class CreateBookingAction
                 );
             }
 
-            return $booking;
+            // First come, first served: if an earlier request for this time is still active
+            // (Pending, accepted but unpaid, or waiting), this one waits behind it.
+            $holder = $booking
+                ->slotRivals([BookingStatus::Pending, BookingStatus::Confirmed, BookingStatus::Waitlisted])
+                ->sortBy('id')
+                ->first();
+
+            // The waitlist is for planned bookings only. Within 24 hours of the event, a request for a
+            // time that already has a request is refused (the photographer decides on the existing one).
+            if ($holder !== null) {
+                $firstStart = $booking->serviceStartsAt();
+
+                if ($firstStart !== null && $firstStart->lessThan(now()->addHours(24))) {
+                    throw ValidationException::withMessages([
+                        'start_time' => ['This time already has a request. Please choose another time or photographer.'],
+                    ]);
+                }
+
+                $booking->update([
+                    'status' => BookingStatus::Waitlisted,
+                    'hold_expires_at' => null,
+                    'superseded_by_booking_id' => $holder->id,
+                ]);
+            }
+
+            return $booking->fresh();
         });
 
-        $photographer->notify(new \App\Notifications\Booking\NewBookingRequestNotification($booking));
-        $client->notify(new \App\Notifications\Booking\BookingRequestSubmittedNotification($booking));
+        if ($booking->status === BookingStatus::Waitlisted) {
+            // Waiting behind an earlier request: the photographer has nothing to decide yet.
+            $client->notify(new \App\Notifications\Booking\BookingWaitlistedNotification($booking));
+        } else {
+            $photographer->notify(new \App\Notifications\Booking\NewBookingRequestNotification($booking));
+            $client->notify(new \App\Notifications\Booking\BookingRequestSubmittedNotification($booking));
+        }
 
         $this->activityLogger->execute(
             causer: $client,
@@ -349,10 +379,35 @@ class CreateBookingAction
             'max_sessions' => $package->max_sessions,
         ];
 
-        // Scheduling: an open-ended package reserves no window (no end time).
+        // Scheduling: an open-ended package has no fixed length, so the client's
+        // estimated end time (sent as duration_minutes) is the window to reserve.
+        // The package's buffer is added after it, exactly like a timed package.
+        if ($isOpen) {
+            $estimate = $data['duration_minutes'] ?? null;
+
+            if ($estimate === null || (int) $estimate < 60) {
+                throw ValidationException::withMessages([
+                    'duration_minutes' => ['Please choose an estimated end time for this package.'],
+                ]);
+            }
+
+            $startMinutes = (int) substr($data['start_time'], 0, 2) * 60 + (int) substr($data['start_time'], 3, 2);
+            if ($startMinutes + (int) $estimate > 1439) {
+                throw ValidationException::withMessages([
+                    'duration_minutes' => ['The estimated end time must be on the same day as the start time.'],
+                ]);
+            }
+
+            return [
+                (int) $estimate,
+                (int) $package->buffer_minutes,
+                $this->fixedPackagePrice($package, $data), $package->id, $snapshot, null,
+            ];
+        }
+
         return [
-            $isOpen ? null : $package->duration_minutes,
-            $isOpen ? 0 : (int) $package->buffer_minutes,
+            $package->duration_minutes,
+            (int) $package->buffer_minutes,
             $this->fixedPackagePrice($package, $data), $package->id, $snapshot, null,
         ];
     }

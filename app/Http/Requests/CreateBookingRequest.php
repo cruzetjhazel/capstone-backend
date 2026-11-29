@@ -47,7 +47,7 @@ class CreateBookingRequest extends FormRequest
             // be null, meaning "TBD — confirm with photographer"). Ignored
             // entirely for custom packages, whose duration is always
             // resolved from the selected component/hours, never the client.
-            'duration_minutes' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'duration_minutes' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1439'],
 
             'location_type' => ['required', Rule::in(['studio', 'client_location', 'outdoor_location', 'outside_bicol', 'other'])],
             'province_id' => ['required_if:location_type,client_location,outdoor_location,other', 'nullable', 'integer', 'exists:location_provinces,id'],
@@ -56,9 +56,8 @@ class CreateBookingRequest extends FormRequest
             'event_address' => ['required_unless:location_type,studio', 'nullable', 'string', 'max:500'],
             'guest_count' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'special_requests' => ['sometimes', 'nullable', 'string', 'max:2000'],
-'budget_amount' => ['sometimes', 'nullable', 'numeric', 'gt:0', 'max:99999999.99'],
-'budget_note' => ['sometimes', 'nullable', 'string', 'max:1000'],
-
+            // 'budget_amount' => ['sometimes', 'nullable', 'numeric', 'gt:0', 'max:99999999.99'],
+            // 'budget_note' => ['sometimes', 'nullable', 'string', 'max:1000'],
             // Schedule 2+ — separate, non-contiguous photography sessions
             // for this same booking (e.g. Prenup on one date, Wedding on
             // another). Each entry can carry its own duration_minutes,
@@ -69,7 +68,7 @@ class CreateBookingRequest extends FormRequest
             // trusted — CreateBookingAction always derives it itself from
             // start_time + duration_minutes so a stale/tampered value can't
             // reserve the wrong window.
-            'additional_schedules' => ['sometimes', 'array'],
+            'additional_schedules' => ['prohibited'],
             'additional_schedules.*.label' => ['required', 'string', 'max:255'],
             'additional_schedules.*.event_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             'additional_schedules.*.start_time' => ['required', 'date_format:H:i'],
@@ -123,6 +122,12 @@ class CreateBookingRequest extends FormRequest
                 if ($b && $c && ! \App\Models\LocationBarangay::where('id', $b)->where('city_municipality_id', $c)->exists()) {
                     $validator->errors()->add("additional_schedules.$i.barangay_id", 'This barangay does not belong to the selected city/municipality.');
                 }
+            }
+
+            $app = \App\Models\PhotographerApplication::where('user_id', $this->input('photographer_id'))->first();
+            $hasStudio = $app && (bool) ($app->is_studio_owner ?? ($app->photographer_type?->value === 'studio'));
+            if ($app && $this->input('location_type') === 'studio' && ! $hasStudio) {
+                $validator->errors()->add('location_type', 'This photographer does not have a studio. Please choose another location.');
             }
 
             $this->validateCoverage($validator);

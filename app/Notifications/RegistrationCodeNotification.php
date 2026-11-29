@@ -2,7 +2,7 @@
 
 namespace App\Notifications;
 
-use App\Services\Auth\RegistrationEmailVerifier;
+use App\Services\Photographer\Auth\RegistrationEmailVerifier;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 

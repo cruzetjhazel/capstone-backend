@@ -27,7 +27,7 @@ class BookingWaitlistedNotification extends Notification
 
     public function toArray(object $notifiable): array
     {
-        $message = 'Another booking currently holds this schedule. Your reservation may be considered if the slot becomes available.';
+        $message = 'Another request for this schedule is ahead of yours, so yours is on the waitlist. It moves up if that request is declined, cancelled or expires.';
 
         if ($this->booking->payment_status === BookingPaymentStatus::PendingVerification) {
             $message .= ' The payment reference you submitted is kept on record and has not been cancelled.';

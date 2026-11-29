@@ -240,6 +240,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('bookings', [ClientBookingController::class, 'index']);
         Route::post('bookings', [ClientBookingController::class, 'store'])->middleware(['throttle:20,1', 'verified.action']);
         Route::get('bookings/{booking}', [ClientBookingController::class, 'show']);
+        Route::patch('bookings/{booking}', [ClientBookingController::class, 'modify']);
         Route::post('bookings/{booking}/request-cancellation', [ClientBookingController::class, 'requestCancellation']);
             Route::post('bookings/{booking}/accept-offer', [ClientBookingController::class, 'acceptOffer']);
        Route::post('bookings/{booking}/budget-request', [\App\Http\Controllers\Api\Client\BudgetRequestController::class, 'store']);
@@ -247,9 +248,9 @@ Route::middleware('auth:sanctum')->group(function () {
    Route::post('bookings/{booking}/budget-request/reject', [\App\Http\Controllers\Api\Client\BudgetRequestController::class, 'reject']);
    Route::post('bookings/{booking}/decline-offer', [ClientBookingController::class, 'declineOffer']);
         Route::post('bookings/{booking}/report-non-completion', [ClientBookingController::class, 'reportNonCompletion']);
-        Route::post('bookings/{booking}/dispute-non-completion', [ClientBookingController::class, 'disputeNonCompletion']);
+
         Route::post('bookings/{booking}/confirm-completion', [ClientBookingController::class, 'confirmCompletion']);
-        Route::post('bookings/{booking}/reschedule', [ClientBookingController::class, 'requestReschedule']);
+        // Route::post('bookings/{booking}/reschedule', [ClientBookingController::class, 'requestReschedule']);
         Route::get('bookings/{booking}/reschedule-slots', [ClientBookingController::class, 'rescheduleSlots']);
         Route::post('bookings/{booking}/request-modification', [ClientBookingController::class, 'requestModification']);
         Route::post('bookings/{booking}/extensions', [ClientBookingController::class, 'requestExtension']);
@@ -265,14 +266,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('bookings/{booking}/accept', [PhotographerBookingController::class, 'accept'])->middleware('verified.action');
            Route::post('bookings/{booking}/reject', [PhotographerBookingController::class, 'reject'])->middleware('verified.action');
    Route::post('bookings/{booking}/budget-request/respond', [\App\Http\Controllers\Api\Photographer\BudgetRequestController::class, 'respond'])->middleware('verified.action');
-        Route::post('bookings/{booking}/report-non-completion', [PhotographerBookingController::class, 'reportNonCompletion']);
+
         Route::post('bookings/{booking}/dispute-non-completion', [PhotographerBookingController::class, 'disputeNonCompletion']);
         Route::post('bookings/{booking}/cancellation/approve', [PhotographerBookingController::class, 'approveCancellation'])->middleware('verified.action');
         Route::post('bookings/{booking}/cancellation/reject', [PhotographerBookingController::class, 'rejectCancellation'])->middleware('verified.action');
-        Route::get('bookings/{booking}/accommodation-candidates', [PhotographerBookingController::class, 'accommodationCandidates']);
-        Route::post('bookings/{booking}/accommodate', [PhotographerBookingController::class, 'accommodate'])->middleware('verified.action');
-        Route::post('bookings/{booking}/reschedule/approve', [PhotographerBookingController::class, 'approveReschedule'])->middleware('verified.action');
-        Route::post('bookings/{booking}/reschedule/reject', [PhotographerBookingController::class, 'rejectReschedule'])->middleware('verified.action');
+
+        // Route::post('bookings/{booking}/reschedule/approve', [PhotographerBookingController::class, 'approveReschedule'])->middleware('verified.action');
+        // Route::post('bookings/{booking}/reschedule/reject', [PhotographerBookingController::class, 'rejectReschedule'])->middleware('verified.action');
         Route::post('bookings/{booking}/modification/approve', [PhotographerBookingController::class, 'approveModification'])->middleware('verified.action');
         Route::post('bookings/{booking}/modification/reject', [PhotographerBookingController::class, 'rejectModification'])->middleware('verified.action');
         Route::post('bookings/{booking}/cancel', [PhotographerBookingController::class, 'cancel'])->middleware('verified.action');
@@ -280,7 +280,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('bookings/{booking}/extensions/{extension}/decline', [PhotographerBookingController::class, 'declineExtension'])->middleware('verified.action');
         Route::patch('bookings/{booking}/service-tracker', [ServiceTrackerController::class, 'update'])->middleware('verified.action');
         Route::post('bookings/{booking}/confirm-shoot', [ServiceTrackerController::class, 'confirmShoot'])->middleware('verified.action');
-        Route::post('bookings/{booking}/complete', [ServiceTrackerController::class, 'complete'])->middleware('verified.action');
+        // Route::post('bookings/{booking}/complete', [ServiceTrackerController::class, 'complete'])->middleware('verified.action');
 
         Route::get('payment-config', [PaymentConfigController::class, 'show']);
         Route::post('payment-config', [PaymentConfigController::class, 'store']);
@@ -350,12 +350,18 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('client')->middleware('account.type:client')->group(function () {
         Route::get('reports', [ReportController::class, 'index']);
         Route::get('reports/photographers', [ReportController::class, 'photographers']);
+        Route::post('reports/{report}/response', [ReportController::class, 'respond'])->middleware('verified.action');
         Route::post('reports', [ReportController::class, 'store'])->middleware('verified.action');
         Route::get('reports/{report}', [ReportController::class, 'show']);
     });
 
     Route::prefix('photographer')->middleware('account.type:photographer')->group(function () {
         Route::get('reports', [ReportController::class, 'index']);
+        Route::get('reports/photographers', [ReportController::class, 'photographers']);
+        Route::get('reports/clients', [ReportController::class, 'clients']);
+        Route::get('reports/bookings', [ReportController::class, 'bookings']);
+        Route::get('reports/payments', [ReportController::class, 'payments']);
+        Route::post('reports/{report}/response', [ReportController::class, 'respond'])->middleware('verified.action');
         Route::post('reports', [ReportController::class, 'store'])->middleware('verified.action');
         Route::get('reports/{report}', [ReportController::class, 'show']);
     });

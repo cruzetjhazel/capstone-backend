@@ -5,7 +5,6 @@ namespace App\Actions\Booking;
 use App\Actions\ActivityLog\LogActivityAction;
 use App\Enums\BookingStatus;
 use App\Enums\ReportRequestedAction;
-use App\Enums\ReportSeverity;
 use App\Enums\ReportStatus;
 use App\Enums\ReportTargetType;
 use App\Models\Booking;
@@ -20,7 +19,7 @@ class DisputeBookingNonCompletionAction
     {
     }
 
-    public function execute(Booking $booking, User $disputer, string $reason): Booking
+    public function execute(Booking $booking, User $disputer, string $reason, array $evidence = []): Booking
     {
         if ($booking->status !== BookingStatus::Confirmed
             || ! $booking->non_completion_reason
@@ -44,6 +43,7 @@ class DisputeBookingNonCompletionAction
 
         $booking->non_completion_disputed_at = now();
         $booking->non_completion_dispute_reason = $reason;
+        $booking->non_completion_dispute_evidence = $this->storeEvidence($evidence);
         $booking->non_completion_review_status = 'pending_admin';
         $booking->save();
 
@@ -53,9 +53,9 @@ class DisputeBookingNonCompletionAction
             'target_type' => ReportTargetType::Booking,
             'reference_id' => (string) $booking->id,
             'reason' => 'No-show dispute',
-            'severity' => ReportSeverity::Medium,
             'details' => "Disputed a {$booking->non_completion_reason->value} report on booking #{$booking->id}: {$reason}",
             'requested_action' => ReportRequestedAction::Investigate,
+            'attachments' => $booking->non_completion_dispute_evidence,
             'status' => ReportStatus::Submitted,
         ]);
 
@@ -64,6 +64,7 @@ class DisputeBookingNonCompletionAction
         User::query()->get()
             ->filter(fn (User $u) => $u->isAdministrator())
             ->each(fn (User $admin) => $admin->notify(new NonCompletionNotification($fresh, 'admin_disputed')));
+        $reporter?->notify(new NonCompletionNotification($fresh, 'disputed'));
 
         $this->activityLogger->execute(
             causer: $disputer,
@@ -74,5 +75,19 @@ class DisputeBookingNonCompletionAction
         );
 
         return $fresh;
+    }
+        /** @param \Illuminate\Http\UploadedFile[] $files */
+    private function storeEvidence(array $files): array
+    {
+        return array_map(function (\Illuminate\Http\UploadedFile $file) {
+            $path = $file->store('no-show-evidence', 'public');
+
+            return [
+                'path' => $path,
+                'url' => \Illuminate\Support\Facades\Storage::disk('public')->url($path),
+                'original_name' => $file->getClientOriginalName(),
+                'mime_type' => $file->getClientMimeType(),
+            ];
+        }, $files);
     }
 }

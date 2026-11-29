@@ -4,7 +4,7 @@ namespace App\Http\Requests;
 
 use App\Enums\AccountType;
 use App\Enums\ReportRequestedAction;
-use App\Enums\ReportSeverity;
+use App\Enums\ReportStatus;
 use App\Enums\ReportTargetType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -24,7 +24,7 @@ class SubmitReportRequest extends FormRequest
         $isPhotographer = $this->user()->account_type === AccountType::Photographer;
 
         $allowedTargets = $isPhotographer
-            ? [ReportTargetType::Client, ReportTargetType::Booking, ReportTargetType::Payment, ReportTargetType::Bug, ReportTargetType::Other]
+            ? [ReportTargetType::Client, ReportTargetType::Studio, ReportTargetType::Booking, ReportTargetType::Payment, ReportTargetType::Bug, ReportTargetType::Other]
             : [ReportTargetType::Studio, ReportTargetType::Booking, ReportTargetType::Payment, ReportTargetType::Bug, ReportTargetType::Other];
 
         return [
@@ -36,11 +36,14 @@ class SubmitReportRequest extends FormRequest
             // other target types, which don't necessarily have one.
             'reference_id' => [
                 'nullable', 'string', 'max:100',
-                Rule::requiredIf(fn () => $this->input('target_type') === ReportTargetType::Booking->value
-                    || (! $isPhotographer && $this->input('target_type') === ReportTargetType::Studio->value)),
+                Rule::requiredIf(fn () => in_array($this->input('target_type'), [
+                    ReportTargetType::Booking->value,
+                    ReportTargetType::Payment->value,
+                    ReportTargetType::Client->value,
+                    ReportTargetType::Studio->value,
+                ], true)),
             ],
             'reason' => ['required', 'string', 'max:255'],
-            'severity' => ['required', Rule::enum(ReportSeverity::class)],
             'details' => ['required', 'string', 'max:2000'],
             'requested_action' => ['required', Rule::enum(ReportRequestedAction::class)],
             'evidence' => ['nullable', 'array', 'max:3'],
@@ -67,7 +70,7 @@ class SubmitReportRequest extends FormRequest
         ];
     }
 
-    public function withValidator($validator): void
+        public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
             if (! $this->filled('reference_id')) {
@@ -78,47 +81,87 @@ class SubmitReportRequest extends FormRequest
             $reference = (string) $this->input('reference_id');
             $user = $this->user();
             $isPhotographer = $user->account_type === AccountType::Photographer;
+            $ownerColumn = $isPhotographer ? 'photographer_id' : 'client_id';
 
-            if ($type === ReportTargetType::Booking->value) {
-                $ownerColumn = $isPhotographer ? 'photographer_id' : 'client_id';
-                $owns = ctype_digit($reference)
-                    && \App\Models\Booking::where('id', $reference)->where($ownerColumn, $user->id)->exists();
-
-                if (! $owns) {
-                    $validator->errors()->add('reference_id', 'This booking does not belong to you.');
-                }
+            if (! ctype_digit($reference)) {
+                $validator->errors()->add('reference_id', 'Please select the record you are reporting.');
 
                 return;
             }
 
-            // Photographers keep their existing free-text references.
-            if ($isPhotographer) {
-                return;
+            if ($type === ReportTargetType::Booking->value) {
+                $booking = \App\Models\Booking::where('id', $reference)->where($ownerColumn, $user->id)->first();
+
+                if (! $booking) {
+                    $validator->errors()->add('reference_id', 'This booking does not belong to you.');
+
+                    return;
+                }
+                if ($booking->is_manual) {
+                    $validator->errors()->add('reference_id', 'Walk-in bookings cannot be reported.');
+
+                    return;
+                }
+                if ($booking->status === \App\Enums\BookingStatus::Completed) {
+                    $validator->errors()->add('reference_id', 'This booking is already completed, so it can no longer be reported.');
+
+                    return;
+                }
             }
 
             if ($type === ReportTargetType::Payment->value) {
-                $owns = ctype_digit($reference)
-                    && \App\Models\Payment::whereKey($reference)
-                        ->whereHas('booking', fn ($q) => $q->where('client_id', $user->id))
-                        ->exists();
+                $owns = \App\Models\Payment::whereKey($reference)
+                    ->whereHas('booking', fn ($q) => $q->where($ownerColumn, $user->id))
+                    ->exists();
 
                 if (! $owns) {
                     $validator->errors()->add('reference_id', 'This payment does not belong to you.');
+
+                    return;
                 }
             }
 
             if ($type === ReportTargetType::Studio->value) {
-                $exists = ctype_digit($reference)
-                    && \App\Models\User::whereKey($reference)
-                        ->where('account_type', AccountType::Photographer)
-                        ->whereHas('photographerApplication', fn ($q) =>
-                            $q->where('status', \App\Enums\PhotographerApplicationStatus::Approved)
-                        )
-                        ->exists();
+                if ((int) $reference === $user->id) {
+                    $validator->errors()->add('reference_id', 'You cannot report yourself.');
+
+                    return;
+                }
+                $exists = \App\Models\User::whereKey($reference)
+                    ->where('account_type', AccountType::Photographer)
+                    ->whereHas('photographerApplication', fn ($q) =>
+                        $q->where('status', \App\Enums\PhotographerApplicationStatus::Approved)
+                    )
+                    ->exists();
 
                 if (! $exists) {
                     $validator->errors()->add('reference_id', 'Please select a registered photographer or studio.');
+
+                    return;
                 }
+            }
+
+            if ($type === ReportTargetType::Client->value) {
+                $hasBooked = \App\Models\Booking::where('photographer_id', $user->id)
+                    ->where('client_id', $reference)
+                    ->exists();
+
+                if (! $hasBooked) {
+                    $validator->errors()->add('reference_id', 'You can only report a client who has booked you.');
+
+                    return;
+                }
+            }
+
+            // One open report per person for the same record.
+            $alreadyOpen = \App\Models\Report::where('reporter_id', $user->id)
+                ->where('target_type', $type)
+                ->where('reference_id', $reference)
+                ->whereIn('status', [ReportStatus::Submitted->value, ReportStatus::UnderReview->value])
+                ->exists();
+
+            if ($alreadyOpen) {
+                $validator->errors()->add('reference_id', 'You already have an open report for this. Please wait until it is resolved or closed.');
             }
         });
     }

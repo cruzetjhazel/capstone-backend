@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\Photographer;
 
 use App\Actions\Booking\AcceptBookingAction;
-use App\Actions\Booking\AccommodateBookingAction;
 use App\Actions\Booking\DecideBookingCancellationAction;
 use App\Actions\Booking\DecideBookingExtensionAction;
 use App\Actions\Booking\DecideBookingRescheduleAction;
@@ -11,7 +10,6 @@ use App\Actions\Booking\RejectBookingAction;
 use App\Enums\BookingExtensionStatus;
 use App\Enums\CancellationDecision;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\AccommodateBookingRequest;
 use App\Http\Requests\DeclineBookingExtensionRequest;
 use App\Http\Requests\RejectBookingRequest;
 use App\Http\Resources\BookingResource;
@@ -70,28 +68,17 @@ class BookingController extends Controller
 
         $booking = $action->execute($booking, $request->validated('reason'));
 
+        // The oldest waiting request for this time moves up to Pending.
+        app(\App\Actions\Booking\PromoteNextWaitlistedAction::class)->execute($booking);
+
         return $this->success(new BookingResource($booking), 'Booking request declined.');
-    }
-
-        public function reportNonCompletion(\App\Http\Requests\ReportBookingNonCompletionRequest $request, Booking $booking, \App\Actions\Booking\ReportBookingNonCompletionAction $action)
-    {
-        $this->authorize('view', $booking); // photographer already scoped to own bookings elsewhere in this controller
-
-        $booking = $action->execute(
-            $booking,
-            $request->user(),
-            \App\Enums\BookingNonCompletionReason::from($request->validated('reason')),
-            $request->validated('notes')
-        );
-
-        return $this->success(new BookingResource($booking), 'Reported.');
     }
 
         public function disputeNonCompletion(\App\Http\Requests\DisputeBookingNonCompletionRequest $request, Booking $booking, \App\Actions\Booking\DisputeBookingNonCompletionAction $action)
     {
         $this->authorize('view', $booking);
 
-        $booking = $action->execute($booking, $request->user(), $request->validated('reason'));
+        $booking = $action->execute($booking, $request->user(), $request->validated('reason'), $request->file('evidence', []));
 
         return $this->success(new BookingResource($booking), 'Dispute submitted.');
     }
@@ -102,38 +89,21 @@ class BookingController extends Controller
 
         $booking = $action->execute($booking, CancellationDecision::Approved);
 
+        // The oldest waiting request for this time moves up to Pending.
+        app(\App\Actions\Booking\PromoteNextWaitlistedAction::class)->execute($booking);
+
         return $this->success(new BookingResource($booking), 'Cancellation approved.');
     }
 
-    public function rejectCancellation(Booking $booking, DecideBookingCancellationAction $action)
+        public function rejectCancellation(Request $request, Booking $booking, DecideBookingCancellationAction $action)
     {
         $this->authorize('decideCancellation', $booking);
 
-        $booking = $action->execute($booking, CancellationDecision::Rejected);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+
+        $booking = $action->execute($booking, CancellationDecision::Rejected, $data['reason']);
 
         return $this->success(new BookingResource($booking), 'Cancellation request declined.');
-    }
-
-    public function accommodationCandidates(Booking $booking)
-    {
-        $this->authorize('accommodate', $booking);
-
-        // Already ordered oldest request first (see Booking::accommodationCandidates()).
-        $candidates = $booking->accommodationCandidates()->get();
-
-        return $this->success(BookingResource::collection($candidates));
-    }
-
-    public function accommodate(AccommodateBookingRequest $request, Booking $booking, AccommodateBookingAction $action)
-    {
-        $this->authorize('accommodate', $booking);
-
-        $candidate = Booking::findOrFail($request->validated('candidate_booking_id'));
-        $this->authorize('accommodate', $candidate);
-
-        $accommodated = $action->execute($booking, $candidate);
-
-        return $this->success(new BookingResource($accommodated), 'Booking accommodated. The client can now proceed with payment.');
     }
 
     public function approveReschedule(Booking $booking, DecideBookingRescheduleAction $action)
@@ -165,11 +135,20 @@ class BookingController extends Controller
     }
 
     /** The photographer cancels a CONFIRMED booking (to turn down a new request they use "decline"). */
-    public function cancel(RejectBookingRequest $request, Booking $booking, \App\Actions\Booking\CancelBookingByPhotographerAction $action)
+        public function cancel(RejectBookingRequest $request, Booking $booking, \App\Actions\Booking\CancelBookingByPhotographerAction $action)
     {
         $this->authorize('respond', $booking);
 
+        // Read BEFORE cancelling: a booking with a payment frees its time through the slot offer instead.
+        $hadPayment = in_array($booking->payment_status, [
+            \App\Enums\BookingPaymentStatus::PendingVerification,
+            \App\Enums\BookingPaymentStatus::PartiallyPaid,
+            \App\Enums\BookingPaymentStatus::FullyPaid,
+        ], true);
+
         $booking = $action->execute($booking, $request->validated('reason'));
+
+        app(\App\Actions\Booking\PromoteNextWaitlistedAction::class)->execute($booking);
 
         return $this->success(new BookingResource($booking), 'Booking cancelled.');
     }

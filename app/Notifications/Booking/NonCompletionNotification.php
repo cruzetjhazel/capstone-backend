@@ -35,13 +35,13 @@ class NonCompletionNotification extends Notification
                 ($reportedByClient
                     ? "The client reported that you did not attend booking #{$b->id}."
                     : "The photographer reported that you did not attend booking #{$b->id}.")
-                    ." The booking is not cancelled. An admin will review the report, and you can still send your side{$until}.",
+                    ." The booking is not cancelled. You can send your side with evidence{$until}, then an admin reviews both sides.",
             ],
             // Sent to admins.
             'admin_review' => [
                 'No-Show Report Needs Review',
                 'On booking #'.$b->id.', the '.($reportedByClient ? 'client' : 'photographer')
-                    ." reported a no-show. You can review it and decide now. The other side can still send their side{$until}.",
+                    ." reported a no-show with evidence. The other side can send their side{$until}. You can decide after they respond or when that time passes.",
             ],
             // Sent to the person who reported.
             'disputed' => [
@@ -57,6 +57,10 @@ class NonCompletionNotification extends Notification
                 $isClient && $b->non_completion_reason?->value === 'photographer_no_show'
                     ? "An admin confirmed the no photographer show on booking #{$b->id}. The booking is now marked as No Show, and you can now leave a review."
                     : "An admin confirmed the no-show report on booking #{$b->id}. The booking is now marked as No Show.",
+            ],
+            'inconclusive' => [
+                'No-Show Case Closed Without a Finding',
+                "An admin reviewed the no-show report on booking #{$b->id} and could not reach a conclusion from the evidence. No finding was made against either party and the booking continues as normal.",
             ],
             'overturned' => [
                 'No-Show Report Dismissed',

@@ -24,7 +24,7 @@ class BookingSlotOffer extends Model
 
     public const WITHDRAWN = 'withdrawn';
 
-    public const OPEN = [self::OFFERED, self::ACCEPTED];
+    public const OPEN = [self::OFFERED];
 
     protected $fillable = [
         'booking_id', 'released_booking_id', 'status', 'offered_at', 'expires_at', 'responded_at',

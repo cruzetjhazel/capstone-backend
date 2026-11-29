@@ -25,7 +25,7 @@ class SlotOfferAcceptedNotification extends Notification
         return [
             'type' => 'booking.offer_accepted',
             'booking_id' => $this->booking->id,
-            'message' => "{$this->booking->client->name} accepted the offered schedule for booking #{$this->booking->id} and can now pay.",
+            'message' => "{$this->booking->client->name} accepted the offered schedule for booking #{$this->booking->id}. Review the request and accept or decline it before its deadline.",
         ];
     }
 }

@@ -42,6 +42,9 @@ class RequestBookingCancellationAction
             BookingPaymentStatus::FullyPaid,
         ], true);
 
+        // An accepted (Confirmed) booking holds its time even before it is paid.
+        $wasHolder = $booking->status === BookingStatus::Confirmed;
+
         if (! $hasPaymentActivity) {
             $booking->update([
                 'status' => BookingStatus::Cancelled,
@@ -59,6 +62,8 @@ class RequestBookingCancellationAction
 
     // An unpaid, offered schedule the client gives up passes to the next waitlisted client.
        app(OfferReleasedSlotAction::class)->passOnOffer($fresh);
+            // Nothing was paid, so the oldest waitlisted request moves up to Pending.
+            app(PromoteNextWaitlistedAction::class)->execute($fresh);
    \App\Models\BookingBudgetRequest::closeOpenFor($fresh, \App\Models\BookingBudgetRequest::WITHDRAWN);
 
             $this->activityLogger->execute(
@@ -76,7 +81,8 @@ class RequestBookingCancellationAction
             'cancellation_reason' => $reason,
             'cancellation_requested_at' => now(),
             'cancellation_decision' => null,
-            'cancellation_decided_at' => null,
+                        'cancellation_decided_at' => null,
+            'cancellation_decline_reason' => null,
         ]);
 
         $fresh = $booking->fresh();

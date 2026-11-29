@@ -9,10 +9,10 @@ use App\Models\Booking;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Business rule: a date/time slot is only ever truly "taken" once a booking for it has a
- * CONFIRMED payment (partially or fully paid). Until then, multiple overlapping Pending or
- * Confirmed-but-unpaid bookings are allowed to coexist for the same photographer/slot (backup
- * requests in case a client cancels or never pays) and they do NOT block the public calendar.
+ * Business rule: only ONE client is ever asked to pay for a time. The first request the
+ * photographer accepts holds it (Confirmed); any later overlapping request that is accepted goes
+ * to the WAITLIST and cannot pay. Pending requests never block anyone, and the public calendar
+ * hides a time only once the holder's payment is confirmed (partially or fully paid).
  *
  * This service is the single place that (a) checks whether a *paid* conflict already exists
  * before a payment is allowed to confirm a booking, and (b) once a booking's payment IS
@@ -48,6 +48,16 @@ class SlotConflictService
     }
 
     /**
+     * The OTHER booking (same photographer) that currently holds a time overlapping ANY of
+     * $booking's sessions: any Confirmed booking, paid or not (manual bookings included).
+     * A request accepted while this returns a booking goes to the waitlist instead of payment.
+     */
+    public function findSlotHolder(Booking $booking): ?Booking
+    {
+        return $booking->overlappingBookings([BookingStatus::Confirmed])->first();
+    }
+
+    /**
      * Call this immediately before marking $booking's payment as confirmed. Throws if some
      * OTHER booking already has a confirmed payment overlapping ANY of this booking's
      * sessions — this booking lost the race and its payment needs manual resolution
@@ -74,11 +84,8 @@ class SlotConflictService
      */
     public function hasOutstandingOffer(Booking $booking): bool
     {
-        return $booking->overlappingBookings([BookingStatus::Confirmed])
-            ->contains(fn (Booking $other) => $other->slot_offered_at !== null
-                && in_array($other->payment_status, [
-                    BookingPaymentStatus::Pending, BookingPaymentStatus::PendingVerification,
-                ], true));
+        return $booking->slotRivals([BookingStatus::Waitlisted])
+            ->contains(fn (Booking $other) => \App\Models\BookingSlotOffer::openFor($other) !== null);
     }
 
     /**

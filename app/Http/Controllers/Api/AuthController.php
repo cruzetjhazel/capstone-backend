@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Rules\UniquePhoneNumber;
 use App\Traits\ApiResponses;
 use Illuminate\Http\Request;
+use App\Services\Photographer\Auth\RegistrationEmailVerifier;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -22,7 +23,6 @@ use Illuminate\Support\Str;
 use App\Actions\Photographer\RegisterPhotographerAction;
 use App\Http\Requests\RegisterPhotographerRequest;
 use App\Notifications\RegistrationCodeNotification;
-use App\Services\Auth\RegistrationEmailVerifier;
 use Illuminate\Support\Facades\Notification;
 
 class AuthController extends Controller

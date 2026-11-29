@@ -7,11 +7,9 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
 /**
- * Sent when a photographer uses "Accommodate Other Reservation" to bring
- * this client's previously auto-declined request back to life after the
- * client who originally won the slot cancelled. Distinct from
- * BookingAcceptedNotification only in wording — the booking is in the same
- * Confirmed-awaiting-payment state either way.
+ * Sent to a waitlisted client when the schedule they were waiting for is offered to them
+ * (automatically, or by the photographer's "Accommodate Other Reservation"). The client must
+ * accept the offer before the deadline; the request then goes to the photographer.
  */
 class BookingAccommodatedNotification extends Notification
 {
@@ -26,16 +24,12 @@ class BookingAccommodatedNotification extends Notification
         return ['database'];
     }
 
-        public function toArray(object $notifiable): array
+    public function toArray(object $notifiable): array
     {
-        $paymentSubmitted = $this->booking->payment_status === \App\Enums\BookingPaymentStatus::PendingVerification;
-
         return [
             'type' => 'booking.accommodated',
             'booking_id' => $this->booking->id,
-            'message' => $paymentSubmitted
-                ? 'The schedule is available again. Your submitted payment is now waiting for the photographer to confirm it.'
-                : 'The schedule is available again. Open your booking and accept the offer before the reservation deadline, then you can pay.',
+            'message' => 'The schedule you were waiting for is available. Open your booking and accept the offer before the deadline to send your request to the photographer.',
         ];
     }
 }

@@ -3,7 +3,6 @@
 namespace Database\Factories;
 
 use App\Enums\ReportRequestedAction;
-use App\Enums\ReportSeverity;
 use App\Enums\ReportStatus;
 use App\Enums\ReportTargetType;
 use App\Models\Report;
@@ -21,7 +20,6 @@ class ReportFactory extends Factory
             'target_type' => ReportTargetType::Other->value,
             'reference_id' => null,
             'reason' => 'Unexpected behavior',
-            'severity' => ReportSeverity::Low,
             'details' => fake()->paragraph(),
             'requested_action' => ReportRequestedAction::Investigate,
             'status' => ReportStatus::Submitted,
@@ -29,10 +27,18 @@ class ReportFactory extends Factory
         ];
     }
 
-    public function resolved(): static
+    public function upheld(): static
     {
         return $this->state(fn () => [
-            'status' => ReportStatus::Resolved,
+            'status' => ReportStatus::Upheld,
+            'resolved_at' => now(),
+        ]);
+    }
+
+    public function dismissed(): static
+    {
+        return $this->state(fn () => [
+            'status' => ReportStatus::Dismissed,
             'resolved_at' => now(),
         ]);
     }

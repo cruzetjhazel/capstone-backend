@@ -24,7 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'account.type' => \App\Http\Middleware\EnsureAccountType::class,
         ]);
 
-        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+        $middleware->prepend(\App\Http\Middleware\SecurityHeaders::class);
 
         // API only: never redirect to a login page, so an invalid token returns 401 JSON.
         $middleware->redirectGuestsTo(fn () => null);

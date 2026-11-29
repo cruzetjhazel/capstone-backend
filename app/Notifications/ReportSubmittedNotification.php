@@ -22,12 +22,12 @@ class ReportSubmittedNotification extends Notification
     public function toDatabase(object $notifiable): array
     {
         $name = $this->report->reporter->name ?? 'A user';
-        $severity = $this->report->severity?->value ?? 'medium';
+
 
         return [
             'type' => 'system',
             'title' => 'New Report Submitted',
-            'description' => "{$name} submitted report {$this->report->referenceCode()} ({$severity} severity): {$this->report->reason}",
+            'description' => "{$name} submitted report {$this->report->referenceCode()}: {$this->report->reason}",
             'booking_id' => null,
             'report_id' => $this->report->id,
             'action' => null,

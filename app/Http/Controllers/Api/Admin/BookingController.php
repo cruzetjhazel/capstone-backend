@@ -191,7 +191,7 @@ class BookingController extends Controller
         abort_unless($request->user()->isAdministrator(), 403);
 
         $request->validate([
-            'reason' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ]);
 
         abort_if(
@@ -199,6 +199,14 @@ class BookingController extends Controller
             422,
             'This booking cannot be cancelled from its current status.'
         );
+
+        // Read BEFORE the update: it sets payment_status to Cancelled.
+        $heldSlot = $booking->status === BookingStatus::Confirmed && $booking->isPaymentSettled();
+        $hadPayment = in_array($booking->payment_status, [
+            BookingPaymentStatus::PendingVerification,
+            BookingPaymentStatus::PartiallyPaid,
+            BookingPaymentStatus::FullyPaid,
+        ], true);
 
         $booking->update([
             'status' => BookingStatus::Cancelled,
@@ -218,6 +226,15 @@ class BookingController extends Controller
         $fresh = $booking->fresh(['client', 'photographer', 'package']);
         $fresh->client?->notify(new \App\Notifications\Booking\BookingCancelledNotification($fresh));
         $fresh->photographer?->notify(new \App\Notifications\Booking\BookingCancelledNotification($fresh));
+
+        // Same release rules as every other cancellation: pass on an unpaid offer, and offer a
+        // freed paid slot to the oldest waitlisted client.
+        app(\App\Actions\Booking\OfferReleasedSlotAction::class)->passOnOffer($fresh);
+        if ($heldSlot) {
+            app(\App\Actions\Booking\OfferReleasedSlotAction::class)->execute($fresh);
+        }
+
+        app(\App\Actions\Booking\PromoteNextWaitlistedAction::class)->execute($fresh);
 
         return $this->success($this->mapBooking($fresh), 'Booking cancelled.');
     }
@@ -269,12 +286,16 @@ class BookingController extends Controller
                 'state' => $b->nonCompletionState(),
                 'reportedBy' => $b->non_completion_reported_by === $b->client_id ? 'client' : 'photographer',
                 'reportedAt' => $b->non_completion_reported_at?->toISOString(),
-                'statement' => $b->cancellation_reason,
+                'statement' => $b->non_completion_statement ?? $b->cancellation_reason,
+                'evidence' => $b->non_completion_evidence ?? [],
+                'disputeEvidence' => $b->non_completion_dispute_evidence ?? [],
+                'resolvedAt' => $b->non_completion_resolved_at?->toISOString(),
+                'decidedBy' => $b->non_completion_decided_by ? \App\Models\User::find($b->non_completion_decided_by)?->name : null,
                 'deadline' => $b->non_completion_dispute_deadline_at?->toISOString(),
                 'disputedAt' => $b->non_completion_disputed_at?->toISOString(),
                 'disputeReason' => $b->non_completion_dispute_reason,
                 'adminNotes' => $b->non_completion_admin_notes,
-                'canDecide' => $b->non_completion_review_status === 'pending_admin',
+                'canDecide' => $b->canDecideNonCompletion(),
             ] : null,
             // TODO: pull from the latest Payment record once Payment.php is available —
             // left null rather than guessed so the frontend can render "—" honestly.
@@ -310,11 +331,11 @@ class BookingController extends Controller
         abort_unless($request->user()->isAdministrator(), 403);
 
         $data = $request->validate([
-            'decision' => ['required', 'in:upheld,overturned'],
-            'notes' => ['nullable', 'string', 'max:1000'],
+            'decision' => ['required', 'in:upheld,overturned,inconclusive'],
+            'notes' => ['required', 'string', 'min:10', 'max:1000'],
         ]);
 
-        $booking = $action->execute($booking, $request->user(), $data['decision'], $data['notes'] ?? null);
+        $booking = $action->execute($booking, $request->user(), $data['decision'], $data['notes']);
 
         return $this->success(new \App\Http\Resources\BookingResource($booking), 'Dispute resolved.');
     }

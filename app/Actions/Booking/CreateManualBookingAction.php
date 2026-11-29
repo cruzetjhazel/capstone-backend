@@ -85,18 +85,22 @@ class CreateManualBookingAction
                 'service_status_updated_at' => now(),
             ];
 
-            // A booking that is still ahead must not overlap anything that already holds the calendar
-            // (a paid platform booking or another manual one). Past records are history, so they are not checked.
+            // A booking that is still ahead must not overlap any Confirmed booking (paid or not) or a time the
+            // photographer blocked. Past records are history, so they are not checked.
             // A booking with no end time reserves no window, so it cannot be range-checked.
             if (! $completed) {
-                $conflict = (new Booking($attributes))
-                    ->overlappingBookings([BookingStatus::Confirmed])
-                    ->first(fn (Booking $other) => $other->is_manual
-                        || in_array($other->payment_status, [BookingPaymentStatus::PartiallyPaid, BookingPaymentStatus::FullyPaid], true));
+                $probe = new Booking($attributes);
+                $conflict = $probe->slotRivals([BookingStatus::Confirmed, BookingStatus::Pending])->first();
 
                 if ($conflict) {
                     throw ValidationException::withMessages([
-                        'start_time' => ['This time overlaps another confirmed booking on your calendar (booking #'.$conflict->id.').'],
+                        'start_time' => ['This time is already taken on your calendar (booking #'.$conflict->id.'). Answer or cancel that booking first.'],
+                    ]);
+                }
+
+                if ($probe->conflictsWithBlockedTime()) {
+                    throw ValidationException::withMessages([
+                        'start_time' => ['This time is blocked on your calendar. Remove the block first.'],
                     ]);
                 }
             }

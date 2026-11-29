@@ -16,6 +16,12 @@ class ReportPolicy
     public function view(User $user, Report $report): bool
     {
         return $user->account_type === AccountType::Administrator
-            || $report->reporter_id === $user->id;
+            || $report->reporter_id === $user->id
+            || $report->reported_user_id === $user->id;
+    }
+
+    public function respond(User $user, Report $report): bool
+    {
+        return $report->reported_user_id === $user->id;
     }
 }

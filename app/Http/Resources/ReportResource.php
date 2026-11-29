@@ -16,8 +16,17 @@ class ReportResource extends JsonResource
             'reference_id' => $this->reference_id,
             'reference_label' => $this->referenceLabel(),
             'reason' => $this->reason,
-            'severity' => $this->severity,
+
             'details' => $this->details,
+            'has_response' => $this->response !== null,
+            'response' => $request->user()?->id === $this->reported_user_id ? $this->response : null,
+            'responded_at' => $this->responded_at,
+            'response_deadline' => $this->reported_user_id ? $this->responseDeadline() : null,
+            'can_respond' => $request->user()?->id === $this->reported_user_id
+                && $this->isOpen()
+                && $this->response === null
+                && now()->lte($this->responseDeadline()),
+            'is_reporter' => $this->reporter_id === $request->user()?->id,
             'requested_action' => $this->requested_action,
             'status' => $this->status,
             'attachments' => $this->attachments,

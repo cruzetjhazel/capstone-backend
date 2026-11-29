@@ -6,8 +6,9 @@ use App\Actions\ActivityLog\LogActivityAction;
 use App\Enums\BookingStatus;
 use App\Enums\CancellationDecision;
 use App\Models\Booking;
+use App\Models\User;
 use App\Notifications\Booking\BookingCancelledNotification;
-use App\Services\Photographer\Booking\SlotConflictService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -16,52 +17,59 @@ use Illuminate\Validation\ValidationException;
  */
 class CancelBookingByPhotographerAction
 {
-    public function __construct(
-        protected LogActivityAction $activityLogger,
-        protected SlotConflictService $slotConflictService,
-    ) {
+    public function __construct(protected LogActivityAction $activityLogger)
+    {
     }
 
     public function execute(Booking $booking, string $reason): Booking
     {
-        if (! in_array($booking->status, [BookingStatus::Confirmed, BookingStatus::Waitlisted], true) || ! $booking->isEligibleForCancellationRequest()) {
-            throw ValidationException::withMessages([
-                'status' => ['Only a confirmed booking that has not started yet can be cancelled. To turn down a new request, decline it instead.'],
-            ]);
-        }
+        $heldSlot = false;
 
-        // Did this booking hold a paid slot? Then cancelling it releases that slot.
-        $heldSlot = $booking->status === BookingStatus::Confirmed && $booking->isPaymentSettled();
+        // Same lock order as payment verification / accept / offers: photographer row, then the
+        // booking. Without it a payment confirmed at the same moment could be cancelled unseen.
+        $fresh = DB::transaction(function () use ($booking, $reason, &$heldSlot) {
+            User::where('id', $booking->photographer_id)->lockForUpdate()->firstOrFail();
+            $locked = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
 
-        $updates = [
-            'status' => BookingStatus::Cancelled,
-            'cancellation_reason' => $reason,
-            'cancelled_by' => 'photographer',
-            'hold_expires_at' => null,
-        ];
+            if (! in_array($locked->status, [BookingStatus::Confirmed, BookingStatus::Waitlisted], true) || ! $locked->isEligibleForCancellationRequest()) {
+                throw ValidationException::withMessages([
+                    'status' => ['Only a confirmed booking that has not started yet can be cancelled. To turn down a new request, decline it instead.'],
+                ]);
+            }
 
-        // Close any request that was still waiting for an answer, so nothing stays "pending".
-        if ($booking->hasPendingCancellationRequest()) {
-            $updates['cancellation_decision'] = CancellationDecision::Approved;
-            $updates['cancellation_decided_at'] = now();
-        }
-        if ($booking->hasPendingRescheduleRequest()) {
-            $updates['reschedule_decision'] = CancellationDecision::Rejected;
-            $updates['reschedule_decided_at'] = now();
-        }
-        if ($booking->hasPendingModificationRequest()) {
-            $updates['modification_decision'] = CancellationDecision::Rejected;
-            $updates['modification_decided_at'] = now();
-        }
+            // Did this booking hold a paid slot? Then cancelling it releases that slot.
+            $heldSlot = $locked->status === BookingStatus::Confirmed && $locked->isPaymentSettled();
 
-        $booking->update($updates);
+            $updates = [
+                'status' => BookingStatus::Cancelled,
+                'cancellation_reason' => $reason,
+                'cancelled_by' => 'photographer',
+                'hold_expires_at' => null,
+            ];
 
-        $fresh = $booking->fresh();
+            // Close any request that was still waiting for an answer, so nothing stays "pending".
+            if ($locked->hasPendingCancellationRequest()) {
+                $updates['cancellation_decision'] = CancellationDecision::Approved;
+                $updates['cancellation_decided_at'] = now();
+            }
+            if ($locked->hasPendingRescheduleRequest()) {
+                $updates['reschedule_decision'] = CancellationDecision::Rejected;
+                $updates['reschedule_decided_at'] = now();
+            }
+            if ($locked->hasPendingModificationRequest()) {
+                $updates['modification_decision'] = CancellationDecision::Rejected;
+                $updates['modification_decided_at'] = now();
+            }
+
+            $locked->update($updates);
+
+            return $locked->fresh();
+        });
 
         $fresh->client?->notify(new BookingCancelledNotification($fresh));
 
-       app(OfferReleasedSlotAction::class)->passOnOffer($fresh);
-   \App\Models\BookingBudgetRequest::closeOpenFor($fresh, \App\Models\BookingBudgetRequest::WITHDRAWN);
+        app(OfferReleasedSlotAction::class)->passOnOffer($fresh);
+        \App\Models\BookingBudgetRequest::closeOpenFor($fresh, \App\Models\BookingBudgetRequest::WITHDRAWN);
 
         if ($heldSlot) {
             app(OfferReleasedSlotAction::class)->execute($fresh);

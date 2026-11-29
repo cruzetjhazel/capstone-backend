@@ -42,13 +42,14 @@ class Booking extends Model
         'non_completion_reported_by', 'non_completion_dispute_deadline_at',
         'non_completion_disputed_at', 'non_completion_dispute_reason',
         'non_completion_review_status', 'non_completion_admin_notes', 'non_completion_resolved_at',
+        'non_completion_statement', 'non_completion_evidence', 'non_completion_dispute_evidence', 'non_completion_decided_by',
         'requested_event_date', 'requested_start_time', 'reschedule_requested_at', 'reschedule_type',
         'reschedule_decision', 'reschedule_decided_at',
         'modification_type', 'modification_reason', 'modification_requested_at',
         'reschedule_reason', 'modification_changes', 'modification_decision', 'modification_decided_at', 'cancelled_by',
         'payment_plan', 'payment_status',
         'service_status', 'service_status_updated_at',
-        'custom_hours', 'slot_offered_at', 'slot_offer_accepted_at',
+        'custom_hours', 'slot_offered_at', 'slot_offer_accepted_at', 'cancellation_decline_reason',
     ];
 
     protected function casts(): array
@@ -91,6 +92,8 @@ class Booking extends Model
             'service_status' => ServiceTrackerStatus::class,
             'service_status_updated_at' => 'datetime',
             'non_completion_reason' => \App\Enums\BookingNonCompletionReason::class,
+            'non_completion_evidence' => 'array',
+            'non_completion_dispute_evidence' => 'array',
             'non_completion_reported_at' => 'datetime',
             'non_completion_dispute_deadline_at' => 'datetime',
             'non_completion_disputed_at' => 'datetime',
@@ -256,6 +259,24 @@ class Booking extends Model
     /** Minimum notice (days before the event) for reschedule / modification requests. */
     public const CHANGE_NOTICE_DAYS = 7;
 
+    /**
+     * Other bookings of the SAME photographer in $statuses that hold this booking's time: they
+     * overlap it (session + buffer), or start at exactly the same date and start time (this also
+     * covers an open-ended booking, which has no end time to compare).
+     */
+    public function slotRivals(array $statuses): \Illuminate\Support\Collection
+    {
+        $sameStart = Booking::query()
+            ->where('photographer_id', $this->photographer_id)
+            ->where('id', '!=', $this->id)
+            ->whereIn('status', $statuses)
+            ->whereDate('event_date', \Carbon\Carbon::parse($this->event_date)->toDateString())
+            ->where('start_time', $this->start_time)
+            ->get();
+
+        return $this->overlappingBookings($statuses)->concat($sameStart)->unique('id')->values();
+    }
+
     /** Photographer buffer that was saved with this booking (0 if none). */
     public function bufferMinutes(): int
     {
@@ -374,10 +395,9 @@ class Booking extends Model
        /** An offered schedule the client has not accepted yet: it is not payable until they accept. */
    public function isAwaitingOfferAcceptance(): bool
    {
-       return $this->status === BookingStatus::Confirmed
+       return $this->status === BookingStatus::Waitlisted
            && $this->slot_offered_at !== null
-           && $this->slot_offer_accepted_at === null
-           && $this->payment_status === BookingPaymentStatus::Pending;
+           && $this->slot_offer_accepted_at === null;
    }
 
    public function slotOffers(): HasMany
@@ -665,6 +685,14 @@ class Booking extends Model
         return $deadline !== null && now()->lte($deadline) ? $deadline : null;
     }
 
+    /** The admin can decide once the reported party has sent their side or their time has run out. */
+    public function canDecideNonCompletion(): bool
+    {
+        return $this->non_completion_review_status === 'pending_admin'
+            && ($this->non_completion_disputed_at !== null
+                || ($this->non_completion_dispute_deadline_at !== null && $this->non_completion_dispute_deadline_at->isPast()));
+    }
+
     /** A no-show report (either side) is waiting for the admin. */
     public function hasPendingNoShowReport(): bool
     {
@@ -703,9 +731,10 @@ class Booking extends Model
         $started = $this->serviceStartsAt()?->isPast() ?? false;
 
         return [
-            'can_modify' => $changeable && $noPendingChange && $this->hasEnoughNoticeForChanges(),
-            'can_reschedule' => $changeable && $noPendingChange && $singleSession && $this->hasEnoughNoticeForChanges(),
-            'can_postpone' => $this->isEligibleForPostponement() && $noPendingChange && $singleSession,
+            // One "Request change" button covers date/time, venue, guest count and notes.
+            'can_modify' => $open && $noPendingChange,
+            'can_reschedule' => false,
+            'can_postpone' => false,
             'can_cancel' => $open && ! $this->hasPendingCancellationRequest(),
             'can_report_photographer_no_show' => $this->canClientReportPhotographerNoShow(),
             'can_confirm_completion' => $this->canCompleteService() && ! $this->hasPendingNoShowReport(),
@@ -725,6 +754,9 @@ class Booking extends Model
     public function statusNotice(): ?string
     {
         if ($this->status === BookingStatus::Waitlisted) {
+            if ($this->isAwaitingOfferAcceptance()) {
+                return 'The schedule you were waiting for is available. Accept the offer before the deadline to send your request to the photographer. If you do not answer in time, the offer goes to the next client.';
+            }
             if ($this->payment_status === BookingPaymentStatus::PendingVerification) {
                 return 'Another booking currently holds this schedule. Your payment reference is kept on record. If the schedule becomes available it may be offered to you without paying again. If it does not, and you already sent a payment, the photographer will arrange your refund.';
             }
@@ -749,8 +781,8 @@ class Booking extends Model
     /** null | open | awaiting_admin | disputed | upheld | overturned | final (old rows) */
     public function nonCompletionState(): ?string
     {
-        if ($this->non_completion_review_status === 'overturned') {
-            return 'overturned';
+        if (in_array($this->non_completion_review_status, ['overturned', 'inconclusive'], true)) {
+            return $this->non_completion_review_status;
         }
         if (! $this->non_completion_reason) {
             return null;

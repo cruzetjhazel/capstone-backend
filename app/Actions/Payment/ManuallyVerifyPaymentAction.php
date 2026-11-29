@@ -83,6 +83,14 @@ class ManuallyVerifyPaymentAction
             // Throws if another booking already holds an overlapping paid slot.
             $this->slotConflictService->assertNoPaidConflict($lockedBooking);
 
+            // A waitlisted booking can only be confirmed once no other booking holds the time.
+            if ($lockedBooking->status === BookingStatus::Waitlisted
+                && $this->slotConflictService->findSlotHolder($lockedBooking) !== null) {
+                throw ValidationException::withMessages([
+                    'payment' => ['Another booking currently holds this time, so this payment was NOT applied. The booking stays on the waitlist. Please settle the payment with the client directly.'],
+                ]);
+            }
+
             $lockedBooking->update([
                 'payment_status' => $plan === PaymentPlan::Full
                     ? BookingPaymentStatus::FullyPaid

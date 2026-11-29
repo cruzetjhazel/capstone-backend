@@ -67,7 +67,6 @@ class RunServiceProgressTransitionsAction
                 'service_status_updated_at' => now(),
             ]);
 
-            return $booking;
         });
 
         if ($booking === null) {

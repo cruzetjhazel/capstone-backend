@@ -88,9 +88,15 @@ class PublicPhotographerAvailabilityController extends Controller
         if ($request->filled('package_id')) {
             $package = $this->resolvePackage($user, $request->integer('package_id'));
 
-            // Open-ended package: no window to reserve, only the start must be free.
+            // Open-ended package: with no estimated end yet, only the start must be free.
+            // Once the client has picked an estimated end (duration_minutes), the whole
+            // window plus the package's buffer must be free, same as a timed package.
             if ($package->schedule_mode === \App\Enums\PackageScheduleMode::Open) {
-                return $this->startPointMinutes($user);
+                if (! $request->filled('duration_minutes')) {
+                    return $this->startPointMinutes($user);
+                }
+
+                return $request->integer('duration_minutes') + (int) $package->buffer_minutes;
             }
 
             $coverage = $request->filled('duration_minutes')

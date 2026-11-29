@@ -12,7 +12,6 @@ use App\Enums\PhotographerApplicationStatus;
 use App\Enums\PhotographerType;
 use App\Enums\PortfolioImageStatus;
 use App\Enums\ReportRequestedAction;
-use App\Enums\ReportSeverity;
 use App\Enums\ReportStatus;
 use App\Enums\ReportTargetType;
 use App\Enums\ServiceTrackerStatus;
@@ -1072,15 +1071,16 @@ class DemoSeeder extends Seeder
      */
     private function createReports(Collection $clients, Collection $approved, ?User $admin, Collection $bookings): void
     {
-        $reportables = [
-            ['target' => ReportTargetType::Booking, 'status' => ReportStatus::Resolved, 'severity' => ReportSeverity::High, 'action' => ReportRequestedAction::Refund],
-            ['target' => ReportTargetType::Booking, 'status' => ReportStatus::UnderReview, 'severity' => ReportSeverity::Medium, 'action' => ReportRequestedAction::Investigate],
-            ['target' => ReportTargetType::Booking, 'status' => ReportStatus::Submitted, 'severity' => ReportSeverity::Low, 'action' => ReportRequestedAction::Other],
-            ['target' => ReportTargetType::Payment, 'status' => ReportStatus::UnderReview, 'severity' => ReportSeverity::Urgent, 'action' => ReportRequestedAction::Investigate],
-            ['target' => ReportTargetType::Client, 'status' => ReportStatus::Closed, 'severity' => ReportSeverity::Medium, 'action' => ReportRequestedAction::Warn],
-            ['target' => ReportTargetType::Studio, 'status' => ReportStatus::Resolved, 'severity' => ReportSeverity::High, 'action' => ReportRequestedAction::RemoveReview],
-            ['target' => ReportTargetType::Bug, 'status' => ReportStatus::Submitted, 'severity' => ReportSeverity::Low, 'action' => ReportRequestedAction::Other],
-            ['target' => ReportTargetType::Other, 'status' => ReportStatus::Submitted, 'severity' => ReportSeverity::Low, 'action' => ReportRequestedAction::Other],
+                $reportables = [
+            ['target' => ReportTargetType::Booking, 'status' => ReportStatus::Upheld, 'action' => ReportRequestedAction::Refund],
+            ['target' => ReportTargetType::Booking, 'status' => ReportStatus::Dismissed, 'action' => ReportRequestedAction::Investigate],
+            ['target' => ReportTargetType::Booking, 'status' => ReportStatus::UnderReview, 'action' => ReportRequestedAction::Investigate],
+            ['target' => ReportTargetType::Booking, 'status' => ReportStatus::Submitted, 'action' => ReportRequestedAction::Other],
+            ['target' => ReportTargetType::Payment, 'status' => ReportStatus::UnderReview, 'action' => ReportRequestedAction::Investigate],
+            ['target' => ReportTargetType::Client, 'status' => ReportStatus::Closed, 'action' => ReportRequestedAction::Warn],
+            ['target' => ReportTargetType::Studio, 'status' => ReportStatus::Upheld, 'action' => ReportRequestedAction::RemoveReview],
+            ['target' => ReportTargetType::Bug, 'status' => ReportStatus::Submitted, 'action' => ReportRequestedAction::Other],
+            ['target' => ReportTargetType::Other, 'status' => ReportStatus::Submitted, 'action' => ReportRequestedAction::Other],
         ];
 
         foreach ($reportables as $spec) {
@@ -1106,16 +1106,16 @@ class DemoSeeder extends Seeder
                     ReportTargetType::Bug => 'Booking calendar shows the wrong available dates.',
                     default => 'General concern about platform behavior.',
                 },
-                'severity' => $spec['severity'],
+
                 'details' => fake()->paragraph(),
                 'requested_action' => $spec['action'],
                 'status' => $spec['status'],
-                'resolved_at' => in_array($spec['status'], [ReportStatus::Resolved, ReportStatus::Closed], true)
+                'resolved_at' => in_array($spec['status'], [ReportStatus::Upheld, ReportStatus::Dismissed, ReportStatus::Closed], true)
                     ? now()->subDays(fake()->numberBetween(0, 10))
                     : null,
             ]);
 
-            if (in_array($spec['status'], [ReportStatus::UnderReview, ReportStatus::Resolved, ReportStatus::Closed], true)) {
+            if (in_array($spec['status'], [ReportStatus::UnderReview, ReportStatus::Upheld, ReportStatus::Dismissed, ReportStatus::Closed], true)) {
                 ReportNote::factory()->create([
                     'report_id' => $report->id,
                     'admin_id' => $admin?->id,

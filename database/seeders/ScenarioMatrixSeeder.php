@@ -11,7 +11,7 @@ use App\Enums\PackageStatus;
 use App\Enums\PaymentMatchingStatus;
 use App\Enums\PaymentPlan;
 use App\Enums\ReportRequestedAction;
-use App\Enums\ReportSeverity;
+
 use App\Enums\ReportStatus;
 use App\Enums\ReportTargetType;
 use App\Enums\ServiceTrackerStatus;
@@ -198,28 +198,28 @@ class ScenarioMatrixSeeder extends Seeder
 
         // From the client
         $this->report($this->client, ReportTargetType::Studio, $studio, 'Delivered photos do not match the portfolio quality shown.',
-            ReportSeverity::High, ReportRequestedAction::Warn, ReportStatus::Submitted);
+            ReportRequestedAction::Warn, ReportStatus::Submitted);
         $this->report($this->client, ReportTargetType::Booking, $booking, 'Photographer arrived two hours late on the event date.',
-            ReportSeverity::Medium, ReportRequestedAction::Investigate, ReportStatus::UnderReview,
+            ReportRequestedAction::Investigate, ReportStatus::UnderReview,
             'Reached out to both parties and asked for the booking messages.');
         $this->report($this->client, ReportTargetType::Payment, $payment, 'GCash reference number was not recognized by the system.',
-            ReportSeverity::Urgent, ReportRequestedAction::Refund, ReportStatus::Resolved,
+            ReportRequestedAction::Refund, ReportStatus::Resolved,
             'Reference confirmed manually. Payment marked as verified and the client was informed.');
         $this->report($this->client, ReportTargetType::Bug, null, 'Booking calendar shows the wrong available dates.',
-            ReportSeverity::Low, ReportRequestedAction::Other, ReportStatus::Closed,
+            ReportRequestedAction::Other, ReportStatus::Closed,
             'Could not reproduce. Closed after the reporter confirmed the dates look correct now.');
 
         // From the photographer
         $this->report($this->photographer, ReportTargetType::Client, $client, 'Client was rude and demanded extra services that were not booked.',
-            ReportSeverity::Medium, ReportRequestedAction::Warn, ReportStatus::Submitted);
+            ReportRequestedAction::Warn, ReportStatus::Submitted);
         $this->report($this->photographer, ReportTargetType::Booking, $booking, 'Client changed the venue the day before without telling me.',
-            ReportSeverity::Low, ReportRequestedAction::Investigate, ReportStatus::UnderReview,
+            ReportRequestedAction::Investigate, ReportStatus::UnderReview,
             'Waiting for the client\'s side of the story before deciding.');
         $this->report($this->photographer, ReportTargetType::Payment, $payment, 'Payment shows as paid but I cannot find it in my GCash records.',
-            ReportSeverity::High, ReportRequestedAction::Investigate, ReportStatus::Resolved,
+            ReportRequestedAction::Investigate, ReportStatus::Resolved,
             'Checked the reference against both GCash records. The payment is valid.');
         $this->report($this->photographer, ReportTargetType::Other, null, 'A review about my studio contains false statements.',
-            ReportSeverity::Urgent, ReportRequestedAction::RemoveReview, ReportStatus::Closed,
+            ReportRequestedAction::RemoveReview, ReportStatus::Closed,
             'Reviews cannot be removed. The photographer\'s reply stays on the review.');
     }
 
@@ -228,7 +228,7 @@ class ScenarioMatrixSeeder extends Seeder
         ReportTargetType $target,
         ?string $referenceId,
         string $reason,
-        ReportSeverity $severity,
+
         ReportRequestedAction $action,
         ReportStatus $status,
         ?string $adminNote = null,
@@ -240,7 +240,7 @@ class ScenarioMatrixSeeder extends Seeder
             'target_type' => $target->value,
             'reference_id' => $referenceId,
             'reason' => $reason,
-            'severity' => $severity,
+
             'details' => 'MATRIX: '.$reason,
             'requested_action' => $action,
             'status' => $status,

@@ -25,7 +25,7 @@ class BookingModificationRequestedNotification extends Notification
         return [
             'type' => 'booking.modification_requested',
             'booking_id' => $this->booking->id,
-            'message' => "{$this->booking->client->name} asked to update the details of their booking.",
+            'message' => "{$this->booking->client->name} asked to change their booking (date/time, venue or details).",
         ];
     }
 }

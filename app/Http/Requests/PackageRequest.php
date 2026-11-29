@@ -28,12 +28,11 @@ class PackageRequest extends FormRequest
             // CreateBookingAction, which stops treating this as a hard
             // requirement and instead lets each booked schedule carry (or
             // omit) its own duration.
-            'schedule_mode' => ['sometimes', Rule::in(['timed', 'open'])],
+            'schedule_mode' => ['sometimes', Rule::in(['timed'])],
             // Required when creating a timed package; optional (informational) for open-ended ones.
-            'duration_minutes' => [
-                Rule::requiredIf(fn () => $this->isMethod('post') && $this->input('schedule_mode', 'timed') === 'timed'),
-                'nullable', 'integer', 'min:1', 'max:1440',
-            ],
+            'duration_minutes' => $this->isMethod('post')
+                ? ['required', 'integer', 'min:1', 'max:1440']
+                : ['sometimes', 'required', 'integer', 'min:1', 'max:1440'],
             'buffer_minutes' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:480'],
             'allows_multiple_sessions' => ['sometimes', 'boolean'],
             // Total sessions per booking, including the first. Null = no cap.

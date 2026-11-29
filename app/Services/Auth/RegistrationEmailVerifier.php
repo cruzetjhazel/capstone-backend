@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services\Auth;
+namespace App\Services\Photographer\Auth;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;

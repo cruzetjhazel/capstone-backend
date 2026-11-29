@@ -21,6 +21,12 @@ class PublishPackageAction
             ]);
         }
 
+        if (($package->schedule_mode?->value ?? 'timed') !== 'timed' || ! $package->duration_minutes) {
+            throw ValidationException::withMessages([
+                'status' => ['Set a session duration before publishing this package.'],
+            ]);
+        }
+
         $package->update(['status' => PackageStatus::Published]);
         $fresh = $package->fresh();
 

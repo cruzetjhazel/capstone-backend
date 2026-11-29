@@ -93,7 +93,8 @@ $booking = \Illuminate\Support\Facades\DB::transaction(function () use ($request
             $booking,
             $request->user(),
             \App\Enums\BookingNonCompletionReason::from($request->validated('reason')),
-            $request->validated('notes')
+            $request->validated('notes'),
+            $request->file('evidence', [])
         );
 
         return $this->success(new BookingResource($booking), 'Reported.');
@@ -117,13 +118,13 @@ $booking = \Illuminate\Support\Facades\DB::transaction(function () use ($request
         return $this->success(new BookingResource($booking), 'Booking completed. Thank you for confirming.');
     }
 
-        public function acceptOffer(Request $request, Booking $booking, \App\Actions\Booking\AcceptSlotOfferAction $action)
+    public function acceptOffer(Request $request, Booking $booking, \App\Actions\Booking\AcceptSlotOfferAction $action)
     {
         abort_unless($request->user()->isClient() && $booking->client_id === $request->user()->id, 403);
 
         $booking = $action->execute($booking);
 
-        return $this->success(new BookingResource($booking), 'Offer accepted. You can now pay to confirm the schedule.');
+        return $this->success(new BookingResource($booking), 'Offer accepted. Your request was sent to the photographer, who will accept or decline it.');
     }
 
     public function declineOffer(Request $request, Booking $booking, \App\Actions\Booking\DeclineSlotOfferAction $action)
@@ -132,7 +133,7 @@ $booking = \Illuminate\Support\Facades\DB::transaction(function () use ($request
 
         $booking = $action->execute($booking);
 
-        return $this->success(new BookingResource($booking), 'Offer declined. Your booking is back on the waitlist.');
+        return $this->success(new BookingResource($booking), 'Offer declined. Your request was cancelled.');
     }
 
     public function requestReschedule(RequestBookingRescheduleRequest $request, Booking $booking, RequestBookingRescheduleAction $action)
@@ -167,6 +168,12 @@ $booking = \Illuminate\Support\Facades\DB::transaction(function () use ($request
         $booking = $action->execute($booking, $request->validated('changes'), $request->validated('reason'));
 
         return $this->success(new BookingResource($booking), 'Modification request submitted.');
+    }
+        public function modify(ModifyBookingDetailsRequest $request, Booking $booking, ModifyBookingDetailsAction $action)
+    {
+        $this->authorize('modify', $booking);
+
+        return $this->success(new BookingResource($action->execute($booking, $request->validated())), 'Booking details updated.');
     }
 
     public function requestExtension(RequestBookingExtensionRequest $request, Booking $booking, RequestBookingExtensionAction $action)
