@@ -14,7 +14,7 @@ class Package extends Model
 
     protected $fillable = [
         'user_id', 'name', 'description', 'included_items',
-        'price', 'outdoor_price', 'duration_minutes', 'buffer_minutes', 'schedule_mode', 'allows_multiple_sessions', 'max_sessions', 'status',
+        'price', 'outdoor_price', 'duration_minutes', 'buffer_minutes', 'schedule_mode', 'event_types', 'allows_multiple_sessions', 'max_sessions', 'status',
     ];
 
     protected function casts(): array
@@ -26,6 +26,7 @@ class Package extends Model
             'duration_minutes' => 'integer',
             'buffer_minutes' => 'integer',
             'schedule_mode' => PackageScheduleMode::class,
+            'event_types' => 'array',
             'allows_multiple_sessions' => 'boolean',
             'max_sessions' => 'integer',
             'status' => PackageStatus::class,

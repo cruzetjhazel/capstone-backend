@@ -18,6 +18,7 @@ class PublicPackageResource extends JsonResource
             'outdoor_price' => $this->outdoor_price,
             'duration_minutes' => $this->duration_minutes,
             'schedule_mode' => $this->schedule_mode?->value ?? 'timed',
+            'event_types' => $this->event_types ?? [],
             'allows_multiple_sessions' => (bool) $this->allows_multiple_sessions,
             'max_sessions' => $this->max_sessions,
         ];

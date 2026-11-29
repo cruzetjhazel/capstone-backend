@@ -28,15 +28,23 @@ class PackageRequest extends FormRequest
             // CreateBookingAction, which stops treating this as a hard
             // requirement and instead lets each booked schedule carry (or
             // omit) its own duration.
-            'schedule_mode' => ['sometimes', Rule::in(['timed'])],
+            'schedule_mode' => ['sometimes', Rule::in(['timed', 'open'])],
             // Required when creating a timed package; optional (informational) for open-ended ones.
             'duration_minutes' => $this->isMethod('post')
-                ? ['required', 'integer', 'min:1', 'max:1440']
-                : ['sometimes', 'required', 'integer', 'min:1', 'max:1440'],
+                ? ['required_unless:schedule_mode,open', 'nullable', 'integer', 'min:1', 'max:1440']
+                : ['sometimes', 'required_unless:schedule_mode,open', 'nullable', 'integer', 'min:1', 'max:1440'],
             'buffer_minutes' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:480'],
             'allows_multiple_sessions' => ['sometimes', 'boolean'],
             // Total sessions per booking, including the first. Null = no cap.
             'max_sessions' => ['sometimes', 'nullable', 'integer', 'min:2', 'max:15'],
+            // Events this package covers. Empty = any event.
+            'event_types' => $this->isMethod('post')
+                ? ['required', 'array', 'min:1']
+                : ['sometimes', 'required', 'array', 'min:1'],
+            'event_types.*' => ['string', Rule::in([
+                'wedding', 'birthday', 'prenup', 'graduation', 'portrait',
+                'corporate_event', 'product_photography', 'family_event', 'other',
+            ])],
         ];
     }
 }

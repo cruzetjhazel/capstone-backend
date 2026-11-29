@@ -19,6 +19,7 @@ class PackageResource extends JsonResource
             'duration_minutes' => $this->duration_minutes,
             'buffer_minutes' => $this->buffer_minutes,
             'schedule_mode' => $this->schedule_mode?->value ?? 'timed',
+            'event_types' => $this->event_types ?? [],
             'allows_multiple_sessions' => (bool) $this->allows_multiple_sessions,
             'max_sessions' => $this->max_sessions,
             'status' => $this->status->value,

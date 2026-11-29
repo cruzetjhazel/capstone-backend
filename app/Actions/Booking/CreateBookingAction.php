@@ -362,6 +362,13 @@ class CreateBookingAction
             ]);
         }
 
+        $coveredEvents = $package->event_types ?? [];
+        if (! empty($coveredEvents) && ! in_array($data['event_type'] ?? null, $coveredEvents, true)) {
+            throw ValidationException::withMessages([
+                'package_id' => ['This package is not offered for the selected event type. Please choose another package.'],
+            ]);
+        }
+
         $isOpen = $package->schedule_mode === PackageScheduleMode::Open;
 
         $snapshot = [
