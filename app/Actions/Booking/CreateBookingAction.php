@@ -234,7 +234,7 @@ class CreateBookingAction
 
             if ($duplicate) {
                 throw ValidationException::withMessages([
-                    'start_time' => ['You already have a booking request with this photographer for this date and time.'],
+                    'start_time' => ['You already have a booking request with this photographer for this date and time. Check My Bookings, or choose a different time.'],
                 ]);
             }
 
