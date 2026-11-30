@@ -28,6 +28,7 @@ class Report extends Model
         'reported_user_id',
         'response',
         'responded_at',
+        'response_attachments',
     ];
 
     protected $casts = [
@@ -35,6 +36,7 @@ class Report extends Model
         'requested_action' => ReportRequestedAction::class,
         'status' => ReportStatus::class,
         'attachments' => 'array',
+        'response_attachments' => 'array',
         'resolved_at' => 'datetime',
         'responded_at' => 'datetime',
     ];

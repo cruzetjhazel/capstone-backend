@@ -270,7 +270,8 @@ class ReportController extends Controller
 
             'details' => $r->details,
             'response' => $r->response,
-            'respondedAt' => $r->responded_at?->toISOString(),
+            'responseAttachments' => collect($r->response_attachments ?? [])->values(),
+
             'responseDeadline' => $r->reported_user_id ? $r->responseDeadline()->toISOString() : null,
             'canDecide' => ! $r->reported_user_id || $r->response !== null || now()->gte($r->responseDeadline()),
             'reportedUserName' => $r->reportedUser?->name,

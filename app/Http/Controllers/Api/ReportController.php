@@ -167,9 +167,33 @@ class ReportController extends Controller
             throw ValidationException::withMessages(['response' => ['You have already sent your response.']]);
         }
 
-        $data = $request->validate(['response' => ['required', 'string', 'min:10', 'max:2000']]);
+        $data = $request->validate([
+            'response' => ['required', 'string', 'min:10', 'max:2000'],
+            'evidence' => ['nullable', 'array', 'max:3'],
+            'evidence.*' => ['file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+        ], [
+            'evidence.max' => 'You can attach up to 3 files.',
+            'evidence.*.mimes' => 'Attachments must be PNG, JPG, JPEG or PDF files.',
+            'evidence.*.max' => 'Each attachment must be 2 MB or smaller.',
+            'evidence.*.uploaded' => 'An attachment could not be uploaded. Make sure each file is 2 MB or smaller.',
+        ]);
 
-        $report->update(['response' => $data['response'], 'responded_at' => now()]);
+        $attachments = array_map(function (\Illuminate\Http\UploadedFile $file) {
+            $path = $file->store('reports/responses', 'public');
+
+            return [
+                'path' => $path,
+                'url' => \Illuminate\Support\Facades\Storage::disk('public')->url($path),
+                'original_name' => $file->getClientOriginalName(),
+                'mime_type' => $file->getClientMimeType(),
+            ];
+        }, $request->file('evidence', []));
+
+        $report->update([
+            'response' => $data['response'],
+            'response_attachments' => $attachments,
+            'responded_at' => now(),
+        ]);
 
         try {
             \App\Models\User::query()

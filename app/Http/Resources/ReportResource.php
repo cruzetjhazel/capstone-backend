@@ -20,6 +20,7 @@ class ReportResource extends JsonResource
             'details' => $this->details,
             'has_response' => $this->response !== null,
             'response' => $request->user()?->id === $this->reported_user_id ? $this->response : null,
+            'response_attachments' => $request->user()?->id === $this->reported_user_id ? ($this->response_attachments ?? []) : [],
             'responded_at' => $this->responded_at,
             'response_deadline' => $this->reported_user_id ? $this->responseDeadline() : null,
             'can_respond' => $request->user()?->id === $this->reported_user_id
