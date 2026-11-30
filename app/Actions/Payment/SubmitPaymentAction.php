@@ -68,7 +68,7 @@ class SubmitPaymentAction
 
         if ($alreadyUsedElsewhere) {
             throw ValidationException::withMessages([
-                'reference_number' => ['This GCash reference number has already been used for a different booking.'],
+                'reference_number' => ['This GCash reference number could not be accepted. Please check the reference number on your GCash receipt and try again.'],
             ]);
         }
 

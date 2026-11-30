@@ -71,7 +71,7 @@ class PaymentController extends Controller
             if (in_array((string) $e->getCode(), ['23000', '23505'], true)
                 && str_contains($e->getMessage(), 'active_reference_number')) {
                 throw ValidationException::withMessages([
-                    'reference_number' => ['This GCash reference number has already been used for a different booking.'],
+                    'reference_number' => ['This GCash reference number could not be accepted. Please check the reference number on your GCash receipt and try again.'],
                 ]);
             }
             throw $e;
