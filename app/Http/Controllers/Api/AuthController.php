@@ -404,15 +404,24 @@ class AuthController extends Controller
         $taken = User::whereRaw('LOWER(email) = ?', [$email])->exists()
             || (filled($phone) && UniquePhoneNumber::exists((string) $phone));
 
+        $skipReason = null;
+
         if ($taken) {
             Hash::make(Str::random(16)); // same cost as creating an account
+            $skipReason = 'email or phone already taken (phone: '.$phone.')';
         } else {
             try {
                 $action->execute($data);
                 $verifier->forgetProof($email);
             } catch (UniqueConstraintViolationException $e) {
-                // Lost a race for the same email or phone: treat as taken.
+                report($e);
+                $skipReason = 'unique constraint: '.$e->getMessage();
             }
+        }
+
+        // TEMPORARY DEBUG: remove after diagnosing.
+        if ($skipReason && config('app.debug')) {
+            return $this->error('DEBUG: '.$skipReason, 422);
         }
 
         // Same answer whether or not the account was created, so nothing is revealed.
