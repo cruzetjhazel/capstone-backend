@@ -262,6 +262,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('photographer')->middleware('account.type:photographer')->group(function () {
         Route::get('bookings', [PhotographerBookingController::class, 'index']);
         Route::post('bookings/manual', [PhotographerBookingController::class, 'storeManual'])->middleware('verified.action');
+        Route::get('availability/slots', [PhotographerBookingController::class, 'manualSlots']);
         Route::get('bookings/{booking}', [PhotographerBookingController::class, 'show']);
         Route::post('bookings/{booking}/accept', [PhotographerBookingController::class, 'accept'])->middleware('verified.action');
            Route::post('bookings/{booking}/reject', [PhotographerBookingController::class, 'reject'])->middleware('verified.action');

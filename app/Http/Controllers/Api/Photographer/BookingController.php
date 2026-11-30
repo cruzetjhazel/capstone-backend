@@ -39,6 +39,61 @@ class BookingController extends Controller
         return $this->success(new BookingResource($booking), 'Manual booking recorded.', 201);
     }
 
+    /**
+     * GET /photographer/availability/slots?date=YYYY-MM-DD[&start_time=HH:mm]
+     *
+     * What the manual-booking dialog may offer: the SAME rules as the public booking calendar
+     * (usual hours, one-off windows, blocks, existing bookings, slot interval), except the
+     * client "minimum notice" rule, because a walk-in can be booked for later today.
+     * With start_time, also returns the end times that fit after that start.
+     */
+    public function manualSlots(Request $request, \App\Services\Photographer\AvailabilityService $availability)
+    {
+        $data = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'start_time' => ['nullable', 'date_format:H:i'],
+        ]);
+
+        $photographer = $request->user();
+        $step = (int) ($photographer->slot_interval_minutes ?: 60);
+
+        // A start time is offered when the photographer is free at that moment (one step long).
+        $startTimes = $availability->getAvailableStartTimes($photographer, $data['date'], $step, null, 0);
+
+        $endTimes = [];
+        if (! empty($data['start_time'])) {
+            $start = \Carbon\Carbon::parse("{$data['date']} {$data['start_time']}");
+
+            // Grow the duration one step at a time while the chosen start still fits. Once a
+            // longer duration hits a block, a booking or the end of the hours, longer ones will too.
+            for ($minutes = $step; $minutes <= 12 * 60; $minutes += $step) {
+                $end = $start->copy()->addMinutes($minutes);
+
+                if (! $end->isSameDay($start)) {
+                    break;
+                }
+
+                $fits = in_array(
+                    $data['start_time'],
+                    $availability->getAvailableStartTimes($photographer, $data['date'], $minutes, null, 0),
+                    true
+                );
+
+                if (! $fits) {
+                    break;
+                }
+
+                $endTimes[] = $end->format('H:i');
+            }
+        }
+
+        return $this->success([
+            'date' => $data['date'],
+            'start_times' => $startTimes,
+            'end_times' => $endTimes,
+        ]);
+    }
+
     public function show(Booking $booking)
     {
         $this->authorize('view', $booking);

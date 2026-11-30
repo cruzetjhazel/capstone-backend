@@ -40,7 +40,7 @@ class CreateManualBookingRequest extends FormRequest
             ])],
             'custom_event_type' => ['required_if:event_type,other', 'nullable', 'string', 'max:255'],
             'package_name' => ['nullable', 'string', 'max:255'],
-            'event_date' => ['required', 'date_format:Y-m-d'],
+            'event_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['nullable', 'date_format:H:i', 'after:start_time'],
             'location_type' => ['required', Rule::enum(BookingLocationType::class)],

@@ -147,6 +147,8 @@ class BookingResource extends JsonResource
             // Plain-language explanation for waitlisted / schedule-offered bookings (null otherwise).
             'status_notice' => $this->statusNotice(),
             'is_waitlisted' => $this->status === \App\Enums\BookingStatus::Waitlisted,
+            // The booking that currently holds this waitlisted request's schedule (null otherwise).
+            'superseded_by_booking_id' => $this->superseded_by_booking_id,
                    'slot_offered_at' => $this->slot_offered_at,
    ...\App\Models\BookingBudgetRequest::summaryFor($this->resource),
     'slot_offer_accepted_at' => $this->slot_offer_accepted_at,

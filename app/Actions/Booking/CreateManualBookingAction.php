@@ -31,7 +31,7 @@ class CreateManualBookingAction
     {
         $total = round((float) $data['total_price'], 2);
         $paid = round((float) ($data['amount_paid'] ?? 0), 2);
-        $completed = (bool) ($data['mark_completed'] ?? false);
+        $completed = false; // manual bookings are always for today or later, so they are always slot-checked
         $endTime = $data['end_time'] ?? null;
         $duration = $endTime
             ? (int) round(abs(Carbon::parse($data['start_time'])->diffInMinutes(Carbon::parse($endTime))))
@@ -98,9 +98,15 @@ class CreateManualBookingAction
                     ]);
                 }
 
-                if ($probe->conflictsWithBlockedTime()) {
+
+                // Same rule as the dropdown: usual hours, one-off windows, slot interval, and no start in the past.
+                $slotMinutes = $duration ?? (int) ($photographer->slot_interval_minutes ?: 60);
+                $openStarts = app(\App\Services\Photographer\AvailabilityService::class)
+                    ->getAvailableStartTimes($photographer, $data['event_date'], $slotMinutes, null, 0);
+
+                if (! in_array($data['start_time'], $openStarts, true)) {
                     throw ValidationException::withMessages([
-                        'start_time' => ['This time is blocked on your calendar. Remove the block first.'],
+                        'start_time' => ['That time is outside your booking hours or is no longer open. Choose a time from the list.'],
                     ]);
                 }
             }
