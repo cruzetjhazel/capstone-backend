@@ -8,13 +8,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterClientRequest;
 use App\Http\Resources\UserResource;
-use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Rules\UniquePhoneNumber;
 use App\Traits\ApiResponses;
 use Illuminate\Http\Request;
 use App\Services\Photographer\Auth\RegistrationEmailVerifier;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use App\Notifications\RegistrationAttemptNotification;
@@ -37,15 +37,31 @@ class AuthController extends Controller
         );
     }
 
+    private const LOGIN_FAILS_PER_LOCKOUT = 5;
+    private const LOGIN_LOCKOUT_SECONDS = [60, 300, 900];
+
+    /** Counts a wrong password; after every 5th one, starts the next lockout (1, 5, then 15 minutes). */
+    private function recordFailedLogin(string $failsKey, string $lockKey): void
+    {
+        $fails = (int) Cache::get($failsKey, 0) + 1;
+        Cache::put($failsKey, $fails, now()->addDay());
+
+        if ($fails % self::LOGIN_FAILS_PER_LOCKOUT === 0) {
+            $step = min(intdiv($fails, self::LOGIN_FAILS_PER_LOCKOUT), count(self::LOGIN_LOCKOUT_SECONDS)) - 1;
+            Cache::put($lockKey, now()->getTimestamp() + self::LOGIN_LOCKOUT_SECONDS[$step], now()->addDay());
+        }
+    }
+
     public function login(LoginRequest $request)
     {
-        $throttleKey = 'login-attempts:' . strtolower(trim((string) $request->validated('email')));
+        $email = strtolower(trim((string) $request->validated('email')));
+        $failsKey = "login-fails:{$email}";
+        $lockKey = "login-locked-until:{$email}";
 
-        // Limit and lockout time come from Admin > Settings (default: 5 attempts, 60 seconds).
-        $maxAttempts = PlatformSetting::get('login_max_attempts');
-        $lockoutSeconds = PlatformSetting::get('login_lockout_seconds');
-        if (RateLimiter::tooManyAttempts($throttleKey, $maxAttempts)) {
-            $retryAfter = RateLimiter::availableIn($throttleKey);
+        // Fixed lockout after every 5th wrong password: 1, then 5, then 15 minutes (stays at 15).
+        $lockedUntil = (int) Cache::get($lockKey, 0);
+        if ($lockedUntil > now()->getTimestamp()) {
+            $retryAfter = $lockedUntil - now()->getTimestamp();
             $message = "Too many login attempts. Please try again in {$retryAfter} seconds.";
 
             return response()->json([
@@ -63,7 +79,7 @@ class AuthController extends Controller
         }
 
         if (! $user || ! Hash::check($request->validated('password'), $user->password)) {
-            RateLimiter::hit($throttleKey, $lockoutSeconds);
+                        $this->recordFailedLogin($failsKey, $lockKey);
 
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials are incorrect.'],
@@ -71,7 +87,8 @@ class AuthController extends Controller
         }
 
         // Correct password: reset the counter.
-        RateLimiter::clear($throttleKey);
+        Cache::forget($failsKey);
+        Cache::forget($lockKey);
 
         if ($user->account_status !== AccountStatus::Active) {
             $iso = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->toIso8601String() : null;

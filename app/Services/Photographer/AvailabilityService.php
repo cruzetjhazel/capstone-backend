@@ -370,7 +370,7 @@ class AvailabilityService
 
         $slots = [];
         // Too-short notice can't be paid for (see BookingDeadlineService), so don't offer it.
-        $noticeHours = $minNoticeHours ?? (int) config('platform.min_notice_hours', 5);
+        $noticeHours = $minNoticeHours ?? (int) config('platform.min_notice_hours', 6);
         $now = Carbon::now()->startOfMinute();
         $earliestStart = $now->copy()->addHours($noticeHours);
 
